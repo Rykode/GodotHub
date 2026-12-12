@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../logic/friendly_error.dart';
 import '../api/vault.dart';
 import '../design/design.dart';
 import '../src/rust/api/types.dart';
@@ -49,7 +50,7 @@ class _EditVaultItemModalState extends State<EditVaultItemModal> {
       widget.onSaved(updated);
       widget.onClose();
     } catch (e) {
-      ghToasts.pushToast(GhToastType.error, '$e');
+      ghToasts.pushToast(GhToastType.error, friendlyError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

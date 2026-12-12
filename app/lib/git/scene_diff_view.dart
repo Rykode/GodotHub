@@ -782,35 +782,36 @@ class _ValueLine extends StatelessWidget {
     final style = theme.text(size: GhTextSize.x2s, mono: true, color: color);
     return GhTooltip(
       message: value,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: _copy,
-          child: DecoratedBox(
-            decoration: BoxDecoration(color: color.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(theme.radiusSm)),
-            child: Padding(
-              padding: EdgeInsetsDirectional.symmetric(horizontal: theme.space(1.5), vertical: theme.space(0.5)),
-              child: Row(
-                spacing: theme.space(1.5),
-                children: [
-                  SizedBox(
-                    width: theme.space(2.5),
-                    child: Text(
-                      sign,
-                      textAlign: TextAlign.center,
-                      style: style.copyWith(fontWeight: GhWeight.bold),
-                    ),
+      child: GhPressable(
+        onPressed: _copy,
+        semanticLabel: '$sign $value',
+        borderRadius: BorderRadius.circular(theme.radiusSm),
+        builder: (context, states) => DecoratedBox(
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: states.highlighted ? 0.16 : 0.08),
+            borderRadius: BorderRadius.circular(theme.radiusSm),
+          ),
+          child: Padding(
+            padding: EdgeInsetsDirectional.symmetric(horizontal: theme.space(1.5), vertical: theme.space(0.5)),
+            child: Row(
+              spacing: theme.space(1.5),
+              children: [
+                SizedBox(
+                  width: theme.space(2.5),
+                  child: Text(
+                    sign,
+                    textAlign: TextAlign.center,
+                    style: style.copyWith(fontWeight: GhWeight.bold),
                   ),
-                  Expanded(
-                    child: _code(
-                      context,
-                      (align) =>
-                          Text(value, key: ValueKey(keyName), textAlign: align, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
-                    ),
+                ),
+                Expanded(
+                  child: _code(
+                    context,
+                    (align) =>
+                        Text(value, key: ValueKey(keyName), textAlign: align, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),

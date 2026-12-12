@@ -21,14 +21,15 @@ class GitPrecommitRunner extends ChangeNotifier {
   void Function(bool)? _decide;
   bool _disposed = false;
   VoidCallback? _cancelRun;
+  String? _runPath;
   final Map<String, int> _outstanding = {};
 
   GitPrecommitPhase get phase => _phase;
   bool get running => _phase == GitPrecommitPhase.running;
   bool get failed => _phase == GitPrecommitPhase.failed;
 
-  /// Whether a commit in [path] must wait: a check is running or failed, or a cancelled run has not ended yet. The backend
-  /// stops a cancelled run on its own timeout, and a second run in the same project must not start beside it.
+  /// Whether a commit in [path] must wait: a check is running or failed, or a run is still going after the project or branch
+  /// changed. A run the user cancelled does not block: the backend ends it on its own timeout, and its answer is dropped.
   bool isBlocked(String path) => _phase != GitPrecommitPhase.idle || (_outstanding[path] ?? 0) > 0;
 
   /// The failing run, while [failed].
@@ -49,6 +50,7 @@ class GitPrecommitRunner extends ChangeNotifier {
       if (!cancelled.isCompleted) cancelled.complete(null);
     };
     _outstanding[path] = (_outstanding[path] ?? 0) + 1;
+    _runPath = path;
     final run = GitApi.runPrecommit(path, command.trim(), timeoutSecs: gitPrecommitTimeoutSecs).then<PrecommitResult?>(
       (r) => r,
       onError: (Object e) => PrecommitResult(ok: false, exitCode: null, outputTail: '', truncated: false, timedOut: false, error: '$e'),
@@ -91,6 +93,7 @@ class GitPrecommitRunner extends ChangeNotifier {
     _token++;
     final stop = _cancelRun;
     _cancelRun = null;
+    if (_runPath case final path?) _outstanding.remove(path);
     _set(GitPrecommitPhase.idle, null);
     stop?.call();
   }

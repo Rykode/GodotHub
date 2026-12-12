@@ -275,6 +275,28 @@ pub fn read_state_in(base: &Path) -> WorkspacesState {
         return state;
     }
 
+    // The index exists but could not be read at all (locked, antivirus): not proof it is damaged.
+    // Nothing is renamed or rewritten; the state is rebuilt in memory only.
+    let unreadable = match fs::read_to_string(&file) {
+        Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+        Ok(_) => false,
+    };
+    if unreadable {
+        return recover_state(base).unwrap_or_else(|| {
+            let id = Uuid::new_v4().to_string();
+            WorkspacesState {
+                workspaces: vec![Workspace {
+                    id: id.clone(),
+                    name: "Default".to_string(),
+                    icon: "briefcase".to_string(),
+                    color: crate::models::default_accent(),
+                    created_at: chrono::Utc::now().to_rfc3339(),
+                }],
+                active_id: id,
+            }
+        });
+    }
+
     let damaged = file.exists();
     if damaged {
         let backup =

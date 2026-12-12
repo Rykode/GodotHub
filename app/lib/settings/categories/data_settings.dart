@@ -12,6 +12,8 @@ import '../../state/settings.dart';
 import '../../state/shell_signals.dart';
 import '../../state/workspaces.dart';
 import '../../ui/core/i18n.dart';
+import '../../ui/feedback/confirm_dialog.dart';
+import '../../ui/reusables/labelled_field.dart';
 import '../settings_parts.dart' show settingsErrorText;
 import 'settings_buttons.dart';
 
@@ -33,6 +35,13 @@ abstract final class SettingsFilePickers {
 
 enum _Busy { export, import }
 
+class _Msg {
+  const _Msg(this.text, {this.error = false});
+
+  final String text;
+  final bool error;
+}
+
 class DataSettings extends ConsumerStatefulWidget {
   const DataSettings({super.key});
 
@@ -42,24 +51,32 @@ class DataSettings extends ConsumerStatefulWidget {
 
 class _DataSettingsState extends ConsumerState<DataSettings> {
   _Busy? _settingsBusy;
-  String? _settingsMessage;
+  _Msg? _settingsMessage;
   _Busy? _workspaceBusy;
-  String? _workspaceMessage;
+  _Msg? _workspaceMessage;
   _Busy? _appBusy;
-  String? _appMessage;
+  _Msg? _appMessage;
   _Busy? _statsBusy;
-  String? _statsMessage;
+  _Msg? _statsMessage;
 
-  Future<void> _run(_Busy kind, void Function(_Busy? busy, String? message) set, Future<String?> Function() action) async {
+  Future<void> _run(_Busy kind, void Function(_Busy? busy, _Msg? message) set, Future<String?> Function() action) async {
     setState(() => set(kind, null));
-    String? message;
+    _Msg? message;
     try {
-      message = await action();
+      final done = await action();
+      if (done != null) message = _Msg(done);
     } catch (e) {
-      message = settingsErrorText(e);
+      message = _Msg(settingsErrorText(e), error: true);
     }
     if (mounted) setState(() => set(null, message));
   }
+
+  Future<bool> _confirmImport(String descKey, String label) => showGhConfirmDialog(
+    context,
+    title: _ts('data_import_confirm_title'),
+    description: _ts(descKey),
+    confirmLabel: label,
+  );
 
   Future<void> _apply(AppSettings imported) => ref.read(settingsProvider.notifier).save(imported);
 
@@ -87,7 +104,7 @@ class _DataSettingsState extends ConsumerState<DataSettings> {
     },
     () async {
       final path = await SettingsFilePickers.pickDataFile();
-      if (path == null) return null;
+      if (path == null || !mounted || !await _confirmImport('data_import_settings_confirm', _ts('import_settings_btn'))) return null;
       final imported = await SettingsApi.importSettings(path);
       await _apply(imported);
       await _refreshProjects();
@@ -117,7 +134,7 @@ class _DataSettingsState extends ConsumerState<DataSettings> {
     },
     () async {
       final path = await SettingsFilePickers.pickDataFile();
-      if (path == null) return null;
+      if (path == null || !mounted || !await _confirmImport('data_import_workspace_confirm', _ts('workspace_backup_restore_btn'))) return null;
       final imported = await SettingsApi.importWorkspaceBackup(path);
       await _apply(imported);
       await _refreshProjects();
@@ -149,7 +166,7 @@ class _DataSettingsState extends ConsumerState<DataSettings> {
     },
     () async {
       final path = await SettingsFilePickers.pickDataFile();
-      if (path == null) return null;
+      if (path == null || !mounted || !await _confirmImport('data_import_app_confirm', _ts('app_backup_restore_btn'))) return null;
       final imported = await SettingsApi.importAppBackup(path);
       await _apply(imported);
       await _refreshProjects();
@@ -249,7 +266,7 @@ class _BackupRow extends StatelessWidget {
   });
 
   final String title;
-  final String? message;
+  final _Msg? message;
   final _Busy? busy;
   final String exportLabel;
   final String importLabel;
@@ -260,6 +277,7 @@ class _BackupRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = GhTheme.of(context);
     final saving = _ts('saving');
+    final importing = _ts('importing');
     final message = this.message;
     return Container(
       padding: EdgeInsets.all(theme.space(4)),
@@ -278,10 +296,12 @@ class _BackupRow extends StatelessWidget {
                 if (message != null)
                   Padding(
                     padding: EdgeInsets.only(top: theme.space(1.5)),
-                    child: Text(
-                      message,
-                      style: theme.text(size: GhTextSize.xs, color: theme.muted),
-                    ),
+                    child: message.error
+                        ? GhFieldMessage(message.text, error: true, inset: false)
+                        : Text(
+                            message.text,
+                            style: theme.text(size: GhTextSize.xs, color: theme.muted),
+                          ),
                   ),
               ],
             ),
@@ -291,7 +311,7 @@ class _BackupRow extends StatelessWidget {
             spacing: theme.space(2),
             children: [
               SettingsButton(onPressed: busy == null ? onExport : null, label: busy == _Busy.export ? saving : exportLabel),
-              SettingsButton(onPressed: busy == null ? onImport : null, label: busy == _Busy.import ? saving : importLabel),
+              SettingsButton(onPressed: busy == null ? onImport : null, label: busy == _Busy.import ? importing : importLabel),
             ],
           ),
         ],

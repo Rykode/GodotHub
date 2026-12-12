@@ -169,7 +169,7 @@ class _ProjectDoctorModalState extends State<ProjectDoctorModal> {
     _changed();
     ghToasts.pushToast(GhToastType.success, _t('fix_complete'));
     if (finding.action?.kind == 'remove_registration' && finding.action?.target == widget.project.id) {
-      widget.onClose();
+      if (mounted) widget.onClose();
     } else {
       await _scan();
     }
@@ -514,7 +514,7 @@ class _ProjectDoctorModalState extends State<ProjectDoctorModal> {
       title: _t('title'),
       maxWidth: GhModalWidth.x3l,
       bodyHeight: GhModalShell.tallBodyHeight(context),
-      onClose: widget.onClose,
+      onClose: _busy != null && !templating ? null : widget.onClose,
       rawFooter: Semantics(
         key: const ValueKey('doctor-status'),
         liveRegion: true,
@@ -551,7 +551,12 @@ class _ProjectDoctorModalState extends State<ProjectDoctorModal> {
               icon: GhIcons.x,
               label: ghTr('cancel'),
             ),
-          if (fixable.isNotEmpty) GhButton(key: const ValueKey('doctor-close'), onPressed: widget.onClose, label: ghTr('close')),
+          if (fixable.isNotEmpty)
+            GhButton(
+              key: const ValueKey('doctor-close'),
+              onPressed: _busy != null && !templating ? null : widget.onClose,
+              label: ghTr('close'),
+            ),
         ],
         primary: fixable.isNotEmpty
             ? GhBusyButton(

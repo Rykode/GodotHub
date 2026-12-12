@@ -24,6 +24,10 @@ class ScanProgressNotifier extends Notifier<ScanProgress?> {
       final progress = event.scanProgress;
       if (progress == null) return;
       state = progress;
+      for (final timer in timers) {
+        timer.cancel();
+      }
+      timers.clear();
       if (progress.current >= progress.total) {
         late final Timer timer;
         timer = Timer(scanProgressClearDelay, () {

@@ -18,17 +18,17 @@ void main() {
 
   ProviderContainer container(ContributorsFetcher fetcher) {
     final c = ProviderContainer(
-      overrides: [
-        contributorsFetcherProvider.overrideWithValue(fetcher),
-        contributorsClockProvider.overrideWithValue(() => now),
-      ],
+      overrides: [contributorsFetcherProvider.overrideWithValue(fetcher), contributorsClockProvider.overrideWithValue(() => now)],
     );
     addTearDown(c.dispose);
     return c;
   }
 
   String cached(List<Contributor> data, DateTime at) => jsonEncode(
-    jsonEncode({'data': [for (final c in data) c.toJson()], 'timestamp': at.millisecondsSinceEpoch}),
+    jsonEncode({
+      'data': [for (final c in data) c.toJson()],
+      'timestamp': at.millisecondsSinceEpoch,
+    }),
   );
 
   const ryko = Contributor(login: 'ryko', avatarUrl: 'https://a/ryko', contributions: 40);
@@ -51,7 +51,9 @@ void main() {
   });
 
   test('a fresh cache skips the network', () async {
-    usePrefs({contributorsCacheKey: cached([ryko], now.subtract(const Duration(hours: 23)))});
+    usePrefs({
+      contributorsCacheKey: cached([ryko], now.subtract(const Duration(hours: 23))),
+    });
     var calls = 0;
     final c = container(() async {
       calls++;
@@ -63,7 +65,9 @@ void main() {
   });
 
   test('an expired cache refetches and a failure just stops loading', () async {
-    usePrefs({contributorsCacheKey: cached([ryko], now.subtract(const Duration(hours: 25)))});
+    usePrefs({
+      contributorsCacheKey: cached([ryko], now.subtract(const Duration(hours: 25))),
+    });
     final c = container(() async => throw StateError('rate limited'));
     expect(c.read(contributorsProvider).loading, isTrue);
     await pumpEventQueue();

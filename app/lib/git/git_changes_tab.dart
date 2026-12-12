@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../design/design.dart';
+import '../logic/commit_groups.dart' show changeTarget;
 import '../src/rust/api/types.dart';
 import '../ui/controls/checkbox.dart';
+import '../ui/core/button.dart';
 import '../ui/controls/text_input.dart';
 import '../ui/core/i18n.dart';
 import '../ui/core/tooltip.dart';
@@ -124,6 +126,8 @@ class _GitChangesTabState extends State<GitChangesTab> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // The last reload failed, so the list may be out of date.
+        if (git.changesError) _staleNotice(theme, git),
         Padding(
           padding: EdgeInsetsDirectional.fromSTEB(theme.space(3), theme.space(2.5), theme.space(3), theme.space(1)),
           child: GhTextInput(
@@ -163,7 +167,7 @@ class _GitChangesTabState extends State<GitChangesTab> {
                       staged: item.staged,
                       controller: git,
                       onOpenDiff: widget.onOpenDiff,
-                      selected: file.path == widget.selectedPath && item.staged == widget.selectedStaged,
+                      selected: changeTarget(file) == widget.selectedPath && item.staged == widget.selectedStaged,
                     );
                   },
                 ),
@@ -172,11 +176,35 @@ class _GitChangesTabState extends State<GitChangesTab> {
     );
   }
 
+  Widget _staleNotice(GhTheme theme, GitRepoController git) => Padding(
+    key: const ValueKey('git-changes-stale'),
+    padding: EdgeInsetsDirectional.fromSTEB(theme.space(3), theme.space(2), theme.space(3), 0),
+    child: Row(
+      spacing: theme.space(2),
+      children: [
+        GhIcon(GhIcons.alertTriangle, size: theme.space(3.5), color: theme.amberText),
+        Expanded(
+          child: Text(
+            ghTr('app_error_title'),
+            style: theme.text(size: GhTextSize.x2s, color: theme.amberText),
+          ),
+        ),
+        GhButton(
+          onPressed: git.changesLoading ? null : git.retryChanges,
+          label: ghTr('retry'),
+          variant: GhButtonVariant.outline,
+          size: GhTextSize.x2s,
+        ),
+      ],
+    ),
+  );
+
   Widget _groupHeader(GhTheme theme, {required bool staged, required int count}) {
     final git = widget.controller;
     final label = staged ? gitTr('staged_changes') : gitTr('changes_title');
     final action = staged ? gitTr('unstage_all_changes') : gitTr('stage_all');
-    final enabled = git.busy == null && _filter.isEmpty;
+    final filtered = _filter.isNotEmpty;
+    final enabled = git.busy == null && !filtered;
     final style = theme.text(size: GhTextSize.x3s, weight: GhWeight.semibold, color: theme.mutedText(0.7));
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(theme.space(1.5), 0, theme.space(2.5), 0),
@@ -184,7 +212,7 @@ class _GitChangesTabState extends State<GitChangesTab> {
         spacing: theme.space(2),
         children: [
           GhTooltip(
-            message: action,
+            message: filtered ? gitTr('group_action_filtered') : action,
             child: GhCheckbox(
               checked: staged,
               label: action,
@@ -235,19 +263,22 @@ class GitChangeRow extends StatelessWidget {
       );
       if (!ok) return;
     }
-    await gitDiscardAct(() => controller.discardFile(file.path), controller.restoreSnapshot, gitTr('discarded_ok'));
+    await gitDiscardAct(() => controller.discardChange(file), controller.snapshotRestorer, gitTr('discarded_ok'));
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = GhTheme.of(context);
     final idle = controller.busy == null;
+    final conflicted = isConflictedStatus(file.status);
     final raw = file.status.length > (staged ? 0 : 1) ? file.status[staged ? 0 : 1] : ' ';
-    final ch = raw == '?' ? 'U' : raw;
+    // git's own letters: `?` is untracked, `U` is unmerged (whatever the two columns say).
+    final ch = conflicted ? 'U' : raw;
     final color = switch (ch) {
       'A' => theme.mintText,
       'D' => theme.dangerText,
       'M' => theme.amberText,
+      'U' => theme.dangerText,
       _ => theme.mutedText(0.6),
     };
     // Ignoring only does something for a file git does not track yet.
@@ -280,19 +311,27 @@ class GitChangeRow extends StatelessWidget {
             hover: theme.accentBright,
             onPressed: idle ? () => showSceneMerge(context, controller, file.path) : null,
           ),
+        if (file.status == '??')
+          GitIconAction(
+            key: ValueKey('git-row-ignore:${file.path}'),
+            tooltip: gitTr('ignore_menu'),
+            icon: GhIcons.eyeSlash,
+            hover: theme.accentBright,
+            onPressed: idle ? () => gitIgnorePath(context, controller, file.path) : null,
+          ),
         if (staged)
           GitIconAction(
             tooltip: gitTr('unstage_file'),
             icon: GhIcons.minus,
             hover: theme.amberText,
-            onPressed: idle ? () => gitAct(() => controller.unstage(file.path), gitTr('unstaged_ok')) : null,
+            onPressed: idle ? () => gitAct(() => controller.unstageChange(file), gitTr('unstaged_ok')) : null,
           )
         else
           GitIconAction(
             tooltip: gitTr('stage_file'),
             icon: GhIcons.plus,
             hover: theme.mintText,
-            onPressed: idle ? () => gitAct(() => controller.stage(file.path), gitTr('staged_ok')) : null,
+            onPressed: idle ? () => gitAct(() => controller.stageChange(file), gitTr('staged_ok')) : null,
           ),
         GitIconAction(
           tooltip: gitTr('discard_file'),

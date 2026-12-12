@@ -44,13 +44,15 @@ class _SaveAsTemplateModalState extends State<SaveAsTemplateModal> {
     setState(() => _busy = true);
     try {
       await TemplatesApi.saveAsTemplate(widget.project.id, trimmed, _desc.text.trim());
-      ghToasts.pushToast(GhToastType.success, ghTr('template_saved_toast'));
-      widget.onClose();
     } catch (e) {
       ghToasts.pushToast(GhToastType.error, '$e');
-    } finally {
       if (mounted) setState(() => _busy = false);
+      return;
     }
+    ghToasts.pushToast(GhToastType.success, ghTr('template_saved_toast'));
+    if (!mounted) return;
+    setState(() => _busy = false);
+    widget.onClose();
   }
 
   @override
@@ -74,9 +76,9 @@ class _SaveAsTemplateModalState extends State<SaveAsTemplateModal> {
       icon: GhIcon(GhIcons.copy, size: theme.space(4), color: theme.ink),
       title: tr.save_as_template,
       maxWidth: GhModalWidth.sm,
-      onClose: widget.onClose,
+      onClose: _busy ? null : widget.onClose,
       footer: ghModalActions(
-        trailing: [GhButton(onPressed: widget.onClose, label: tr.cancel)],
+        trailing: [GhButton(onPressed: _busy ? null : widget.onClose, label: tr.cancel)],
         primary: GhBusyButton(onPressed: enabled ? _save : null, busy: _busy, label: _busy ? tr.saving : tr.project_save_template_btn),
       ),
       child: Padding(

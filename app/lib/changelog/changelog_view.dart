@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../design/design.dart';
+import '../logic/friendly_error.dart';
 import '../logic/locale.dart';
 import '../modals/changelog_entry_modal.dart';
 import '../modals/release_notes_draft_modal.dart';
@@ -41,7 +42,6 @@ typedef ChangelogGroup = ({
 });
 
 const flutterMigrationVersion = 'v1.6.0';
-const flutterMigrationTitle = 'Moved to Flutter';
 
 bool isFlutterMigrationEntry(ChangelogEntry entry) => entry.version.trim().split(' ').first == flutterMigrationVersion;
 
@@ -111,7 +111,7 @@ class _ChangelogViewState extends ConsumerState<ChangelogView> {
     try {
       await ref.read(changelogProvider.notifier).removeEntry(entry.id);
     } catch (e) {
-      ghToasts.pushToast(GhToastType.error, '$e');
+      ghToasts.pushToast(GhToastType.error, friendlyError(e));
     }
   }
 
@@ -139,7 +139,7 @@ class _ChangelogViewState extends ConsumerState<ChangelogView> {
     } else if (entries.isEmpty && changelog.error != null) {
       body = GhStatePanel.error(
         title: _tc('changelog_load_failed'),
-        message: changelog.error,
+        message: friendlyError(changelog.error!),
         onRetry: () => ref.read(changelogProvider.notifier).refresh().ignore(),
       );
     } else if (entries.isEmpty) {
@@ -372,7 +372,7 @@ class _ChangelogEntryCardState extends State<ChangelogEntryCard> {
                       Padding(
                         padding: EdgeInsets.only(bottom: theme.space(4)),
                         child: Text(
-                          flutterMigrationTitle,
+                          _tc('migration_title'),
                           style: theme.text(size: GhTextSize.x3l, weight: GhWeight.bold, color: theme.ink, lineHeight: 1.1),
                         ),
                       ),

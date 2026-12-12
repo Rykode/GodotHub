@@ -28,7 +28,11 @@ void main() {
   });
 
   test('waits for the active workspace, then loads and reloads on workspace switches', () async {
-    final backend = CoreBackend(rust, active: 'w1', settings: settingsWith(language: 'fr-FR'));
+    final backend = CoreBackend(
+      rust,
+      active: 'w1',
+      settings: settingsWith(language: 'fr-FR'),
+    );
     final container = createContainer([settingsProvider]);
 
     expect(container.read(settingsProvider).isLoading, isTrue);
@@ -181,8 +185,37 @@ void main() {
     expect(container.read(settingsProvider).value, same(next));
   });
 
+  test('a failed save is kept for the next flush and does not make resetToDefaults rethrow', () async {
+    CoreBackend(rust, active: 'w1');
+    var fail = true;
+    final saved = <AppSettings>[];
+    rust.on('crateApiSettingsUpdateSettings', ({required AppSettings settings}) async {
+      if (fail) throw StateError('disk full');
+      saved.add(settings);
+      return settings;
+    });
+    rust.on('crateApiSettingsResetSettings', () async => defaultSettings);
+    final container = createContainer([settingsProvider]);
+    await settle();
+    final notifier = container.read(settingsProvider.notifier);
+
+    final next = settingsWith(language: 'zh-CN');
+    await expectLater(notifier.save(next), throwsStateError);
+    fail = false;
+    await flushPendingSave();
+    expect(saved, [next]);
+
+    fail = true;
+    await expectLater(notifier.save(settingsWith(language: 'ja-JP')), throwsStateError);
+    expect(await notifier.resetToDefaults(), same(defaultSettings));
+  });
+
   test('resetToDefaults waits for the in-flight save and applies the backend defaults', () async {
-    final backend = CoreBackend(rust, active: 'w1', settings: settingsWith(language: 'fr-FR'));
+    final backend = CoreBackend(
+      rust,
+      active: 'w1',
+      settings: settingsWith(language: 'fr-FR'),
+    );
     final gate = Completer<AppSettings>();
     final order = <String>[];
     rust.on('crateApiSettingsUpdateSettings', ({required AppSettings settings}) {
@@ -220,7 +253,11 @@ void main() {
     final dispatcher = tester.binding.platformDispatcher;
     dispatcher.platformBrightnessTestValue = Brightness.dark;
     addTearDown(dispatcher.clearPlatformBrightnessTestValue);
-    final backend = CoreBackend(rust, active: 'w1', settings: settingsWith(themeMode: 'system'));
+    final backend = CoreBackend(
+      rust,
+      active: 'w1',
+      settings: settingsWith(themeMode: 'system'),
+    );
     final container = ProviderContainer();
     addTearDown(container.dispose);
     final sub = container.listen(settingsProvider, (_, _) {});

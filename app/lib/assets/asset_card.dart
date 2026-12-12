@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../design/design.dart';
+import '../i18n/i18n.dart';
 import '../motion/reveal.dart';
 import '../src/rust/api/types.dart';
 import '../ui/core/i18n.dart';
@@ -23,6 +24,13 @@ GhTone assetSupportTone(String level) => switch (level) {
   'testing' || 'testers' => GhTone.amber,
   _ => GhTone.muted,
 };
+
+/// Label for the raw API level; levels the app has no string for get a capitalised raw value.
+String assetSupportLabel(String level) {
+  final key = level == 'testers' ? 'testing' : level;
+  if (const {'official', 'featured', 'community', 'testing'}.contains(key)) return ghTr('asset_support_$key');
+  return level.isEmpty ? level : '${level[0].toUpperCase()}${level.substring(1)}';
+}
 
 class AssetCard extends StatelessWidget {
   const AssetCard({
@@ -62,7 +70,7 @@ class AssetCard extends StatelessWidget {
     final description = asset.description?.replaceAll(RegExp(r'\r?\n'), ' ').trim();
     final openPage = onOpenPage;
     final details = [
-      if (asset.supportLevel.isNotEmpty) GhBadge(label: asset.supportLevel, tone: assetSupportTone(asset.supportLevel)),
+      if (asset.supportLevel.isNotEmpty) GhBadge(label: assetSupportLabel(asset.supportLevel), tone: assetSupportTone(asset.supportLevel)),
       if (asset.category.isNotEmpty) GhBadge(label: asset.category, maxWidth: theme.space(40)),
       if (asset.cost.isNotEmpty) GhBadge(label: asset.cost, mono: true, maxWidth: theme.space(32)),
     ];

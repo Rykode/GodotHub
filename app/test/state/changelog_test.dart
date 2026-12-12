@@ -57,13 +57,16 @@ void main() {
       expect(c.read(changelogProvider).data.map((e) => e.id), ['a', 'b']);
       expect(signals, [changelogEntryAddedSignal]);
 
-      rust.on('crateApiChangelogUpdateChangelogEntry', ({
-        required String id,
-        required String version,
-        required String date,
-        required List<ChangelogNote> notes,
-        required List<String> knownIssues,
-      }) async => entries.first);
+      rust.on(
+        'crateApiChangelogUpdateChangelogEntry',
+        ({
+          required String id,
+          required String version,
+          required String date,
+          required List<ChangelogNote> notes,
+          required List<String> knownIssues,
+        }) async => entries.first,
+      );
       await c.read(changelogProvider.notifier).updateEntry('a', '1.a', '2026-01-03', const [], const []);
       expect(signals, hasLength(2));
 

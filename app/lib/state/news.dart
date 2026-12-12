@@ -54,7 +54,8 @@ class NewsNotifier extends ApiDataNotifier<NewsFeed> {
     final force = _force;
     _force = false;
     final response = await NewsApi.fetch(force);
-    return NewsFeed(all: response.items, fromCache: response.fromCache);
+    final visible = math.max(newsPageSize, state.data.visibleCount);
+    return NewsFeed(all: response.items, fromCache: response.fromCache, visibleCount: visible);
   }
 
   Future<void> reload() {

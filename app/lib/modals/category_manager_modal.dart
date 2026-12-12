@@ -14,6 +14,7 @@ import '../ui/core/interaction.dart';
 import '../ui/dnd/sortable.dart';
 import '../ui/feedback/confirm_dialog.dart';
 import '../ui/feedback/modal_shell.dart';
+import '../ui/reusables/modal_kit.dart';
 import '../ui/reusables/path_field.dart';
 import '../ui/reusables/state_panel.dart';
 import '../ui/shell/color_swatch_picker.dart';
@@ -69,6 +70,7 @@ class _CategoryManagerModalState extends State<CategoryManagerModal> {
   }
 
   Future<void> _submitNew() async {
+    if (_busy) return;
     final trimmed = _name.text.trim();
     if (trimmed.isEmpty) {
       setState(() => _error = ghTr('category_name_required'));
@@ -84,8 +86,10 @@ class _CategoryManagerModalState extends State<CategoryManagerModal> {
     });
     try {
       await widget.onCreate(trimmed, _color);
-      _name.clear();
-      if (mounted) setState(() => _color = categoryColors.first);
+      if (mounted) {
+        _name.clear();
+        setState(() => _color = categoryColors.first);
+      }
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
     } finally {
@@ -105,7 +109,7 @@ class _CategoryManagerModalState extends State<CategoryManagerModal> {
       icon: GhIcon(GhIcons.tags, size: theme.space(5), color: theme.accentBright),
       title: tr.manage_categories,
       maxWidth: GhModalWidth.x2l,
-      onClose: widget.onClose,
+      onClose: _busy ? null : widget.onClose,
       footer: ghModalActions(
         leading: [
           Flexible(
@@ -191,19 +195,7 @@ class _CategoryManagerModalState extends State<CategoryManagerModal> {
                 ),
               ],
             ),
-            if (_error != null)
-              Container(
-                padding: EdgeInsets.symmetric(horizontal: theme.space(3), vertical: theme.space(2)),
-                decoration: BoxDecoration(
-                  color: theme.danger.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(theme.radiusLg),
-                  border: Border.all(color: theme.danger.withValues(alpha: 0.2)),
-                ),
-                child: Text(
-                  _error!,
-                  style: theme.text(size: GhTextSize.xs, color: theme.dangerText),
-                ),
-              ),
+            if (_error != null) GhAlertBox(tone: GhAlertTone.danger, text: _error),
             if (count == 0)
               GhStatePanel.empty(title: tr.no_categories_yet, message: tr.category_empty_hint, icon: GhIcons.tags)
             else

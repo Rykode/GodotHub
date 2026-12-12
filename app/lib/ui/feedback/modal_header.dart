@@ -123,7 +123,7 @@ class _GhModalHeaderState extends State<GhModalHeader> {
                             child: ghPlaintext(
                               widget.title,
                               Text(
-                                widget.title.toUpperCase(),
+                                ghHasLetterCase(widget.title) ? widget.title.toUpperCase() : widget.title,
                                 maxLines: widget.titleMaxLines,
                                 overflow: widget.titleMaxLines == null ? null : TextOverflow.ellipsis,
                                 style: theme.text(size: GhTextSize.x2l, weight: GhWeight.semibold, lineHeight: 1.25),

@@ -103,6 +103,15 @@ void main() {
     expect(totals.all, (400 + 10 + 5 + 70) * mb.toDouble());
   });
 
+  test('reload keeps the user selection and only defaults new entries', () {
+    final entries = reclaimEntries(report());
+    final known = {for (final e in entries) e.key};
+    final selected = mergeReclaimSelection(entries, {'version:4.1-stable'}, known);
+    expect(selected, {'version:4.1-stable'});
+    expect(mergeReclaimSelection(entries, {'gone'}, known), isEmpty);
+    expect(mergeReclaimSelection(entries, const {}, const {}), {'version:4.2-stable', 'partial:C:/dl/godot.zip.part'});
+  });
+
   testWidgets('shows the report, totals, badges and sections', (tester) async {
     rust.on('crateApiStorageGetStorageReport', () async => report());
     await base.pumpHost(tester, body: const StorageView());

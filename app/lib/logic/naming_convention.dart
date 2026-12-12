@@ -18,10 +18,10 @@ enum NamingConvention {
   }
 }
 
-final _alnum = RegExp('[a-zA-Z0-9]');
-final _lowerOrDigit = RegExp('[a-z0-9]');
-final _upper = RegExp('[A-Z]');
-final _lower = RegExp('[a-z]');
+final _alnum = RegExp(r'[\p{L}\p{N}]', unicode: true);
+final _lowerOrDigit = RegExp(r'[\p{Ll}\p{N}]', unicode: true);
+final _upper = RegExp(r'\p{Lu}', unicode: true);
+final _lower = RegExp(r'\p{Ll}', unicode: true);
 
 String _capitalizeWord(String word) => word.isEmpty ? word : word[0].toUpperCase() + word.substring(1).toLowerCase();
 
@@ -70,6 +70,12 @@ String applyNamingConvention(String name, NamingConvention convention) {
 }
 
 final _invalidFolderChars = RegExp(r'[<>:"/\\|?*\x00-\x1f]');
+final _reservedFolderName = RegExp(r'^(con|prn|aux|nul|com[1-9]|lpt[1-9])$', caseSensitive: false);
 
-bool isValidFolderName(String folder) =>
-    folder.isNotEmpty && !_invalidFolderChars.hasMatch(folder) && !folder.endsWith('.') && !folder.endsWith(' ');
+bool isValidFolderName(String folder) {
+  if (folder.isEmpty || _invalidFolderChars.hasMatch(folder)) return false;
+  if (folder.startsWith(' ') || folder.endsWith(' ') || folder.endsWith('.')) return false;
+  // Windows treats "con.txt" like "con"
+  final stem = folder.split('.').first.trimRight();
+  return !_reservedFolderName.hasMatch(stem);
+}

@@ -8,9 +8,9 @@ import '../api/git.dart';
 import '../design/design.dart';
 import '../logic/commit_playtime.dart';
 import '../logic/git_features.dart';
+import '../logic/locale.dart';
 import '../state/settings.dart';
 import '../ui/core/tooltip.dart';
-import '../ui/core/ui_settings.dart';
 import 'git_actions.dart';
 
 /// A commit's own time (Unix seconds) and its parents, as the core reports them.
@@ -35,11 +35,16 @@ Future<Map<String, CommitStamp>> _loadStamps(String projectPath, List<String> ha
   return stamps;
 }
 
+/// A lookup that failed for a reason that may pass (a busy repository, a read error): its answer is not remembered.
+class _Transient implements Exception {
+  const _Transient();
+}
+
 Future<ProjectTime?> _loadProjectTime(String projectPath) async {
   try {
     return ProjectTime.fromTracked(await Api.getProjectTimeSessions(projectPath));
   } catch (_) {
-    return null;
+    throw const _Transient();
   }
 }
 
@@ -69,6 +74,7 @@ class CommitPlaytimeResolver {
   final Map<String, Future<CommitPlaytime?>> _results = {};
   final Map<String, CommitPlaytime?> _answers = {};
   final Set<String> _wanted = {};
+  final Set<String> _failedStamps = {};
   Future<void>? _flushing;
   Future<ProjectTime?>? _time;
 
@@ -76,9 +82,15 @@ class CommitPlaytimeResolver {
   int lookups = 0;
 
   Future<CommitPlaytime?> resolve(String hash) => _results.putIfAbsent(hash, () async {
-    final answer = await _compute(hash);
-    _answers[hash] = answer;
-    return answer;
+    try {
+      final answer = await _compute(hash);
+      _answers[hash] = answer;
+      return answer;
+    } on _Transient {
+      // Not cached: the next ask looks again.
+      _results.remove(hash);
+      return null;
+    }
   });
 
   /// The answer for [hash] when it is already known, so a row built again can show it in its first frame.
@@ -88,7 +100,13 @@ class CommitPlaytimeResolver {
   bool answered(String hash) => _answers.containsKey(hash);
 
   Future<CommitPlaytime?> _compute(String hash) async {
-    final time = await (_time ??= _loadProjectTime(projectPath));
+    final ProjectTime? time;
+    try {
+      time = await (_time ??= _loadProjectTime(projectPath));
+    } on _Transient {
+      _time = null;
+      rethrow;
+    }
     if (time == null || time.isEmpty) return null;
     final stamp = await _stamp(hash);
     if (stamp == null) return null;
@@ -106,7 +124,9 @@ class CommitPlaytimeResolver {
     if (known != null) return known;
     _wanted.add(hash);
     await (_flushing ??= Future.microtask(_flush));
-    return _stamps[hash];
+    final stamp = _stamps[hash];
+    if (stamp == null && _failedStamps.remove(hash)) throw const _Transient();
+    return stamp;
   }
 
   Future<void> _flush() async {
@@ -117,12 +137,21 @@ class CommitPlaytimeResolver {
     lookups++;
     try {
       _stamps.addAll(await _loadStamps(projectPath, batch));
-    } catch (_) {}
+    } catch (_) {
+      _failedStamps.addAll(batch);
+    }
   }
 }
 
-String _fmt(DateTime t) =>
-    '${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')} ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+const _stampFormat = GhDateFormatOptions(
+  year: GhDatePart.numeric,
+  month: GhDatePart.numeric,
+  day: GhDatePart.numeric,
+  hour: GhDatePart.numeric,
+  minute: GhDatePart.twoDigit,
+);
+
+String _fmt(DateTime t) => formatLocaleDateTime(t, _stampFormat);
 
 String _shown(PlaytimeEstimate e) =>
     e.approximate ? gitTr('playtime_approx', args: {'time': formatPlaytime(e.value)}) : formatPlaytime(e.value);

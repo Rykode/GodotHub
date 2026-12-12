@@ -73,7 +73,7 @@ fn installed_version(bin: &Path) -> Option<String> {
     cmd.arg("--version");
     #[cfg(target_os = "windows")]
     cmd.creation_flags(crate::terminal::CREATE_NO_WINDOW);
-    let output = cmd.output().ok()?;
+    let output = crate::process::output_with_timeout(cmd, Duration::from_secs(10)).ok()?;
     if !output.status.success() {
         return None;
     }
@@ -154,7 +154,7 @@ pub fn open_folder(folder: &Path) -> Result<(), String> {
     }
     let bin = onyx_binary().ok_or("Onyx is not installed.")?;
     if installed_version(&bin).is_none() {
-        return Err("This version of Onyx is too old to open GodotHub exports. Update Onyx and try again.".into());
+        return Err("This version of Onyx is too old to open GOLEM exports. Update Onyx and try again.".into());
     }
     let mut child = command(&bin)
         .arg("--open")

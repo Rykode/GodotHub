@@ -105,7 +105,7 @@ void main() {
     await tester.tap(find.text(ghTr('refresh')));
     await base.settle(tester);
     expect(rust.callCount('crateApiNewsFetchGodotNews'), before + 1);
-    expect(find.text('News 10', skipOffstage: false), findsNothing);
+    expect(find.text('News 10', skipOffstage: false), findsOneWidget);
   });
 
   testWidgets('shows the empty state with refresh and the blog link', (tester) async {

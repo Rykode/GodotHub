@@ -25,13 +25,7 @@ AppEvent templatesEvent(
 );
 
 ExportTemplatesProgress progress(String tag, int downloaded, {List<String> platforms = const [], String? file}) =>
-    ExportTemplatesProgress(
-      tag: tag,
-      downloaded: BigInt.from(downloaded),
-      total: BigInt.from(100),
-      file: file,
-      platforms: platforms,
-    );
+    ExportTemplatesProgress(tag: tag, downloaded: BigInt.from(downloaded), total: BigInt.from(100), file: file, platforms: platforms);
 
 void clearToasts() {
   for (final toast in ghToasts.toasts.toList()) {
@@ -57,7 +51,12 @@ void main() {
     await settle();
     expect(state()['4.4'], const ExportTemplateDownload(downloaded: 0, total: 0, stage: 'downloading'));
 
-    rust.emit(templatesEvent(AppEventKind.exportTemplatesProgress, progress: progress('4.4', 10, platforms: ['web'], file: 'web.zip')));
+    rust.emit(
+      templatesEvent(
+        AppEventKind.exportTemplatesProgress,
+        progress: progress('4.4', 10, platforms: ['web'], file: 'web.zip'),
+      ),
+    );
     rust.emit(templatesEvent(AppEventKind.exportTemplatesQueued, text: '4.4'));
     await settle();
     expect(state()['4.4']?.downloaded, 10);
@@ -68,8 +67,18 @@ void main() {
     expect(state()['4.4']?.downloaded, 20);
     expect(state()['4.4']?.platforms, ['web']);
 
-    rust.emit(templatesEvent(AppEventKind.exportTemplatesStage, stage: const ExportTemplatesStage(tag: '4.4', stage: 'extracting')));
-    rust.emit(templatesEvent(AppEventKind.exportTemplatesStage, stage: const ExportTemplatesStage(tag: 'nope', stage: 'extracting')));
+    rust.emit(
+      templatesEvent(
+        AppEventKind.exportTemplatesStage,
+        stage: const ExportTemplatesStage(tag: '4.4', stage: 'extracting'),
+      ),
+    );
+    rust.emit(
+      templatesEvent(
+        AppEventKind.exportTemplatesStage,
+        stage: const ExportTemplatesStage(tag: 'nope', stage: 'extracting'),
+      ),
+    );
     await settle();
     expect(state()['4.4']?.stage, 'extracting');
     expect(state().containsKey('nope'), isFalse);
@@ -81,7 +90,12 @@ void main() {
     expect(state().keys, ['4.3', '4.2']);
 
     rust.emit(templatesEvent(AppEventKind.exportTemplatesCanceled, text: '4.3'));
-    rust.emit(templatesEvent(AppEventKind.exportTemplatesError, error: const ExportTemplatesError(tag: '4.2', message: 'x')));
+    rust.emit(
+      templatesEvent(
+        AppEventKind.exportTemplatesError,
+        error: const ExportTemplatesError(tag: '4.2', message: 'x'),
+      ),
+    );
     await settle();
     expect(state(), isEmpty);
   });
@@ -90,13 +104,7 @@ void main() {
     var installedCalls = 0;
     rust.on('crateApiExportTemplatesInstallExportTemplates', ({required String tag, required List<String> files}) async {
       expect(files, ['web.zip']);
-      return ExportTemplatesInstallResult(
-        tag: tag,
-        folder: '/t/$tag',
-        verified: true,
-        sizeBytes: BigInt.one,
-        fileCount: BigInt.one,
-      );
+      return ExportTemplatesInstallResult(tag: tag, folder: '/t/$tag', verified: true, sizeBytes: BigInt.one, fileCount: BigInt.one);
     });
     cacheTemplateOptions('4.4', [
       TemplateOption(

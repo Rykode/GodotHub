@@ -124,7 +124,7 @@ class TodoDueTile extends ConsumerWidget {
                               .text(
                                 size: GhTextSize.x2s,
                                 weight: late ? GhWeight.medium : GhWeight.normal,
-                                color: late ? theme.danger : theme.muted,
+                                color: late ? theme.dangerText : theme.muted,
                               )
                               .copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
                         ),

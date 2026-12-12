@@ -256,7 +256,9 @@ impl LogTail {
             self.pending.clear();
         }
 
-        if len > MAX_LOG_BYTES && file.set_len(0).is_ok() {
+        // Only rotate once everything written so far was read; a chunk the child wrote since would be lost.
+        let drained = file.metadata().map(|m| m.len() == self.offset).unwrap_or(false) && self.pending.is_empty();
+        if len > MAX_LOG_BYTES && drained && file.set_len(0).is_ok() {
             self.offset = 0;
             self.pending.clear();
         }

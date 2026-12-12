@@ -692,7 +692,10 @@ fn install_archive(archive_path: &Path, root: &Path, folder: &str) -> Result<(u6
     if !target.exists() && previous.exists() {
         let _ = fs::rename(&previous, &target);
     }
-    let _ = fs::remove_dir_all(&previous);
+    // Only drop the backup once the live folder exists; if the restore failed it is the only copy.
+    if target.exists() {
+        let _ = fs::remove_dir_all(&previous);
+    }
 
     let extracted = match extract_tpz(archive_path, &staging) {
         Ok(stats) => stats,

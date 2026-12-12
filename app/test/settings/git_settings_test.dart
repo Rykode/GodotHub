@@ -241,6 +241,9 @@ void main() {
       expect(find.byType(GithubTokenField), findsNothing);
       await tester.tap(find.text(ts('git_disconnect')));
       await base.settle(tester);
+      expect(calls, isEmpty);
+      await tester.tap(find.text(ts('git_disconnect')).last);
+      await base.settle(tester);
       expect(calls, ['disconnect:github']);
       expect(find.text(ts('git_connected_as', args: {'username': 'octo'})), findsNothing);
       expect(find.text(ts('git_sign_in_github')), findsOneWidget);
@@ -269,6 +272,9 @@ void main() {
       await base.settle(tester);
       expect(calls, ['pat:git.example.com:me:secret']);
       await tester.tap(find.bySemanticsLabel(ts('git_pat_remove')));
+      await base.settle(tester);
+      expect(calls.last, startsWith('pat:'));
+      await tester.tap(find.text(ts('git_pat_remove')).last);
       await base.settle(tester);
       expect(calls.last, 'remove:git.example.com');
       expect(find.text(ts('git_pat_empty')), findsOneWidget);

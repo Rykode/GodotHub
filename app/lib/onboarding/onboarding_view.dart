@@ -40,6 +40,7 @@ import '../ui/overlays/dropdown.dart';
 import '../ui/overlays/menu.dart';
 import '../ui/overlays/popup_registry.dart';
 import '../ui/reusables/dir_list.dart';
+import '../ui/reusables/labelled_field.dart';
 import '../ui/shell/overlay_scroll_area.dart';
 import '../ui/reusables/view_header.dart';
 import '../ui/shell/color_swatch_picker.dart';
@@ -856,6 +857,7 @@ class _OnboardingViewState extends ConsumerState<OnboardingView> with SingleTick
                 ),
               ],
             ),
+            if (state.categoryError != null) GhFieldMessage(state.categoryError!, error: true),
             GhColorSwatchPicker(
               label: ghTr('color_label'),
               value: state.categoryColor,

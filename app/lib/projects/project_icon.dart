@@ -25,15 +25,18 @@ final Map<String, ({Uint8List bytes, bool svg})?> _decoded = {};
   return result;
 }
 
+// Takes whole code points so an emoji is never split into a lone surrogate.
+String _head(String text, int count) => String.fromCharCodes(text.runes.take(count));
+
 String projectInitials(String name, {bool tileStyle = false}) {
   final words = name.trim().split(RegExp(r'[\s_-]+')).where((w) => w.isNotEmpty).toList();
   if (tileStyle) {
-    if (words.length > 1) return '${words[0][0]}${words[1][0]}'.toUpperCase();
-    return name.length > 2 ? name.substring(0, 2).toUpperCase() : name.toUpperCase();
+    if (words.length > 1) return '${_head(words[0], 1)}${_head(words[1], 1)}'.toUpperCase();
+    return _head(name, 2).toUpperCase();
   }
   if (words.isEmpty) return '';
-  if (words.length == 1) return (words[0].length > 2 ? words[0].substring(0, 2) : words[0]).toUpperCase();
-  return '${words[0][0]}${words[1][0]}'.toUpperCase();
+  if (words.length == 1) return _head(words[0], 2).toUpperCase();
+  return '${_head(words[0], 1)}${_head(words[1], 1)}'.toUpperCase();
 }
 
 class ProjectIconImage extends StatelessWidget {

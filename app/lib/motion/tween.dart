@@ -342,7 +342,9 @@ class _GhTweenState extends State<GhTween> with SingleTickerProviderStateMixin {
     final motion = GhMotion.of(context);
     if (motion.off && !widget.runWhenOff) {
       _timeline.finish();
-      WidgetsBinding.instance.addPostFrameCallback((_) => widget.onComplete?.call());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onComplete?.call();
+      });
       return;
     }
     _timeline.play(motion).whenCompleteOrCancel(() {

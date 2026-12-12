@@ -45,7 +45,7 @@ function Serve([string]$manifest, [string]$mode = 'normal') {
 
 function AppWindow([int]$seconds = 60) {
   for ($i = 0; $i -lt $seconds; $i++) {
-    $w = Get-Process godothub -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -eq 'GodotHub' } | Select-Object -First 1
+    $w = Get-Process godothub -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -eq 'GOLEM' } | Select-Object -First 1
     if ($w) { return $w }
     Start-Sleep 1
   }

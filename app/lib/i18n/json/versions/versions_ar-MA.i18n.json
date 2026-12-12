@@ -201,5 +201,7 @@
   "no_available_hint": "Try another channel or build type, or clear the search.",
   "view_release_page": "View release page",
   "update_available_tag": "{{tag}} is available",
-  "templates_none_hint": "Install export templates to export projects with this version."
+  "templates_none_hint": "Install export templates to export projects with this version.",
+  "label_colon": "{{label}}:",
+  "label_value": "{{label}}: {{value}}"
 }

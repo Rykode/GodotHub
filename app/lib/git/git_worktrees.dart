@@ -17,6 +17,8 @@ import '../ui/core/tooltip.dart';
 import '../ui/feedback/modal_shell.dart';
 import '../ui/feedback/toast.dart';
 import '../ui/reusables/modal_kit.dart';
+import 'git_actions.dart' show gitShortError;
+import 'git_controller.dart' show GitRepoController;
 import 'git_section.dart';
 
 String worktreeLabel(GitWorktree wt) =>
@@ -31,9 +33,12 @@ GitWorktree? currentWorktreeOf(String projectPath, List<GitWorktree> worktrees) 
 }
 
 class GitWorktrees extends StatefulWidget {
-  const GitWorktrees({super.key, required this.project, this.onSwitchProject, required this.onChanged});
+  const GitWorktrees({super.key, required this.project, this.onSwitchProject, required this.onChanged, this.controller});
 
   final Project project;
+
+  /// Shares the worktree lookup with the repository controller, so one change asks git once.
+  final GitRepoController? controller;
   final Future<void> Function(Project project)? onSwitchProject;
   final VoidCallback onChanged;
 
@@ -48,31 +53,41 @@ class _GitWorktreesState extends State<GitWorktrees> {
   ({String action, String path})? _busy;
   int _request = 0;
   StreamSubscription<AppEvent>? _changes;
+  Timer? _debounce;
 
   @override
   void initState() {
     super.initState();
-    _changes = AppEvents.of(AppEventKind.gitProjectChanged).listen((_) => _refresh());
+    _changes = AppEvents.of(AppEventKind.gitProjectChanged).listen((_) => _refreshSoon());
     _refresh();
   }
 
   @override
   void dispose() {
     _request++;
+    _debounce?.cancel();
     _changes?.cancel();
     super.dispose();
   }
 
+  /// File changes arrive in bursts; one refresh follows the last of them.
+  void _refreshSoon() {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 400), () {
+      if (mounted) _refresh();
+    });
+  }
+
   GitWorktree? get _current => currentWorktreeOf(widget.project.path, _worktrees);
 
-  Future<void> _refresh() async {
+  Future<void> _refresh({bool fresh = false}) async {
     final version = ++_request;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final entries = await GitApi.worktreeList(widget.project.path);
+      final entries = await (widget.controller?.listWorktrees(fresh: fresh) ?? GitApi.worktreeList(widget.project.path));
       if (mounted && version == _request) setState(() => _worktrees = entries);
     } catch (e) {
       if (mounted && version == _request) setState(() => _error = '$e');
@@ -93,7 +108,7 @@ class _GitWorktreesState extends State<GitWorktrees> {
       await onSwitch(copyProject(project, path: path));
       ghToasts.pushToast(GhToastType.success, ghTr('git:switched_worktree_ok'));
     } catch (e) {
-      if (mounted) ghToasts.pushToast(GhToastType.error, '$e');
+      if (mounted) ghToasts.pushToast(GhToastType.error, gitShortError(e));
     } finally {
       if (mounted) setState(() => _busy = null);
     }
@@ -107,7 +122,7 @@ class _GitWorktreesState extends State<GitWorktrees> {
       onCreated: () {
         Navigator.of(modal).pop();
         if (!mounted) return;
-        _refresh();
+        _refresh(fresh: true);
         widget.onChanged();
         ghToasts.pushToast(GhToastType.success, ghTr('git:worktree_created_ok'));
       },
@@ -120,7 +135,7 @@ class _GitWorktreesState extends State<GitWorktrees> {
       (modal) => RemoveWorktreeModal(projectPath: widget.project.path, worktree: wt, onClose: (done) => Navigator.of(modal).pop(done)),
     );
     if (removed != true || !mounted) return;
-    await _refresh();
+    await _refresh(fresh: true);
     widget.onChanged();
     ghToasts.pushToast(GhToastType.success, ghTr('git:worktree_removed_ok'));
   }

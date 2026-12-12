@@ -112,7 +112,7 @@ class _GhKeyRecorderState extends State<GhKeyRecorder> {
     widget.onChanged(captured);
     _setListening(false);
     final label = captured == ' ' ? t.settings.key_space : captured.toUpperCase();
-    _showConfirm('✓ $_mod$label');
+    _showConfirm('$_mod$label');
     return KeyEventResult.handled;
   }
 
@@ -140,14 +140,14 @@ class _GhKeyRecorderState extends State<GhKeyRecorder> {
           GhPressable(
             onPressed: () {
               onReset();
-              _showConfirm('✓ $mod${widget.defaultKey.toUpperCase()}');
+              _showConfirm('$mod${widget.defaultKey.toUpperCase()}');
             },
             builder: (context, states) => GhAnimatedText(
               tr.settings.reset_to_default,
               style: theme.text(
                 size: GhTextSize.x3s,
                 weight: GhWeight.medium,
-                color: states.hovered ? theme.accent : theme.muted.withValues(alpha: 0.6),
+                color: states.hovered ? theme.accent : theme.mutedText(0.6),
               ),
             ),
           ),

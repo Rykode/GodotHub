@@ -167,5 +167,7 @@
   "no_available_hint": "別のチャンネルやビルドの種類を選ぶか、検索をクリアしてください。",
   "view_release_page": "リリースページを表示",
   "update_available_tag": "{{tag}} が利用可能です",
-  "templates_none_hint": "このバージョンでプロジェクトをエクスポートするには、エクスポートテンプレートをインストールしてください。"
+  "templates_none_hint": "このバージョンでプロジェクトをエクスポートするには、エクスポートテンプレートをインストールしてください。",
+  "label_colon": "{{label}}:",
+  "label_value": "{{label}}: {{value}}"
 }

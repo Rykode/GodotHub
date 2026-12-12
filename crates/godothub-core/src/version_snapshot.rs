@@ -6,13 +6,13 @@
 //! without an error.
 //!
 //! Rolling back first saves whatever is in the tree now as another discard snapshot, puts the project folder back
-//! to the tagged commit's files (a file the upgrade added is removed) and re-applies the work that was uncommitted
-//! at the time of the snapshot.
+//! to the tagged commit's files (a tracked file the upgrade added is removed; untracked files it created stay, and
+//! the safety snapshot has them) and re-applies the work that was uncommitted at the time of the snapshot.
 
 use crate::git_helpers;
 use crate::git_ops::{
     bad_name, commit_env, git_env, git_io, has_head, head_hash, is_repo, operation_in_progress, restore_snapshot,
-    snapshot_before_env,
+    snapshot_before_env, snapshot_before_noted,
 };
 use serde::{Deserialize, Serialize};
 
@@ -101,6 +101,9 @@ pub(crate) fn snapshot_for_upgrade_env(
     if !has_head(path, env) {
         return Ok(skipped("This repository has no commits yet.", from, to));
     }
+    if operation_in_progress(path, env) {
+        return Err("A merge, cherry-pick, revert or rebase is in progress. Finish or abort it first.".into());
+    }
     let commit = head_hash(path, env);
     let to_clean = sanitize_version(to);
     let base = format!("{TAG_PREFIX}{to_clean}-{stamp}");
@@ -115,7 +118,13 @@ pub(crate) fn snapshot_for_upgrade_env(
     }
     let label = format!("Before changing the Godot version from {} to {}", from.trim(), to.trim());
     let label = label.replace(['\n', '\r'], " ");
-    let dirty = snapshot_before_env(path, &label, env)?.unwrap_or_default();
+    let (dirty, left_out) = snapshot_before_noted(path, &label, env)?;
+    let dirty = dirty.unwrap_or_default();
+    let note = if left_out.is_empty() {
+        String::new()
+    } else {
+        format!("{} untracked file(s) were not saved (very large files or the .godot cache).", left_out.len())
+    };
     let message = format!(
         "{label}\n\nfrom: {}\nto: {}\ndirty: {dirty}\n",
         from.trim().replace(['\n', '\r'], " "),
@@ -133,7 +142,7 @@ pub(crate) fn snapshot_for_upgrade_env(
     }
     Ok(SnapshotInfo {
         skipped: false,
-        reason: String::new(),
+        reason: note,
         id: name,
         from_version: from.trim().into(),
         to_version: to.trim().into(),
@@ -222,13 +231,19 @@ pub(crate) fn rollback_upgrade_env(path: &str, snapshot_id: &str, env: &[(&str, 
         safety_snapshot_id: safety,
         ..Default::default()
     };
+    if head_hash(path, env) != snapshot.commit {
+        result.note = "The branch has moved since the snapshot, so the restored files show as changes against it. Review them before committing.".into();
+    }
     if snapshot.dirty_snapshot_id.is_empty() {
         return Ok(result);
     }
     match restore_snapshot(path, &snapshot.dirty_snapshot_id, env) {
         Ok(_) => result.dirty_restored = true,
-        Err(_) => {
-            result.note = "The changes that were not committed at the time are no longer saved, so only the committed files were restored.".into();
+        Err(e) => {
+            result.note = format!(
+                "The changes that were not committed at the time could not be put back ({e}). They are still saved as snapshot {}.",
+                snapshot.dirty_snapshot_id
+            );
         }
     }
     Ok(result)

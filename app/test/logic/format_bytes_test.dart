@@ -2,6 +2,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:godothub/logic/format_bytes.dart';
 
 void main() {
+  test('never shows 1024.0 of the smaller unit', () {
+    expect(formatBytes(1048575), '1.0 MB');
+    expect(formatBytes(1073741823), '1.00 GB');
+  });
+
   test('matches Number.toFixed output from the TypeScript version', () {
     final cases = <num, String>{
       0: '0 MB',
@@ -12,10 +17,10 @@ void main() {
       1024: '1.0 KB',
       1536: '1.5 KB',
       51.2: '0.1 KB',
-      1048575: '1024.0 KB',
+      1048575: '1.0 MB',
       1048576: '1.0 MB',
       1310720: '1.3 MB',
-      1073741823: '1024.0 MB',
+      1073741823: '1.00 GB',
       1073741824: '1.00 GB',
       2872259379.2: '2.67 GB',
       1e15: '931322.57 GB',

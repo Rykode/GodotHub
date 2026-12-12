@@ -10,9 +10,11 @@ import '../src/rust/api/types.dart';
 import '../state/drag_sort.dart';
 import '../ui/controls/dashed_box.dart';
 import '../ui/controls/equal_height_row.dart';
+import '../ui/core/button.dart';
 import '../ui/core/i18n.dart';
 import '../ui/core/interaction.dart';
 import '../ui/dnd/sortable.dart';
+import '../ui/reusables/state_panel.dart';
 import 'category_sections.dart';
 import '../ui/shell/smooth_scroll.dart';
 import 'project_actions.dart' show uncategorizedDot;
@@ -22,20 +24,14 @@ typedef ProjectCardBuilder = Widget Function(Project project, {bool preview});
 typedef SliverHost = Widget Function(List<Widget> slivers);
 typedef CategoryMenuOpener = void Function(Offset position, Category category);
 
-Widget emptyProjectsView({required GhTheme theme, String? noMatch}) {
+Widget emptyProjectsView({required GhTheme theme, String? noMatch, VoidCallback? onClear}) {
   if (noMatch != null) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        spacing: theme.space(2),
-        children: [
-          GhIcon(GhIcons.node, size: theme.space(5), color: theme.muted.withValues(alpha: 0.5)),
-          Text(
-            noMatch,
-            style: theme.text(size: GhTextSize.sm, color: theme.muted),
-          ),
-        ],
-      ),
+    return GhStatePanel.empty(
+      icon: GhIcons.search,
+      title: noMatch,
+      actions: [
+        if (onClear != null) GhButton(onPressed: onClear, label: ghTr('clear_search'), icon: GhIcons.x, variant: GhButtonVariant.outline),
+      ],
     );
   }
   return const ProjectsEmptyState();
@@ -208,6 +204,7 @@ class ProjectCardList extends StatefulWidget {
     required this.host,
     required this.selectedIds,
     this.hasActiveFilters = false,
+    this.onClearFilters,
     this.searchActive = false,
     this.categories = const [],
     this.categoriesEnabled = false,
@@ -224,6 +221,7 @@ class ProjectCardList extends StatefulWidget {
   final SliverHost host;
   final Set<String> selectedIds;
   final bool hasActiveFilters;
+  final VoidCallback? onClearFilters;
   final bool searchActive;
   final List<Category> categories;
   final bool categoriesEnabled;
@@ -338,7 +336,11 @@ class _ProjectCardListState extends State<ProjectCardList> {
 
     final slivers = <Widget>[];
     if (projects.isEmpty) {
-      final empty = emptyProjectsView(theme: theme, noMatch: widget.hasActiveFilters ? tr.no_projects_match : null);
+      final empty = emptyProjectsView(
+        theme: theme,
+        noMatch: widget.hasActiveFilters ? tr.no_projects_match : null,
+        onClear: widget.onClearFilters,
+      );
       if (widget.hiddenCategories.isEmpty) return empty;
       slivers.add(
         SliverToBoxAdapter(
@@ -421,9 +423,11 @@ class ProjectCardGrid extends StatefulWidget {
     this.onUnhideCategory,
     this.onCategoryContextMenu,
     this.hasActiveFilters = false,
+    this.onClearFilters,
   });
 
   final bool hasActiveFilters;
+  final VoidCallback? onClearFilters;
   final List<Project> projects;
   final ProjectCardBuilder cardBuilder;
   final SliverHost host;
@@ -541,7 +545,11 @@ class _ProjectCardGridState extends State<ProjectCardGrid> {
     }
 
     if (projects.isEmpty && !grouped && widget.hiddenCategories.isEmpty) {
-      return emptyProjectsView(theme: theme, noMatch: widget.hasActiveFilters ? tr.no_projects_match : null);
+      return emptyProjectsView(
+        theme: theme,
+        noMatch: widget.hasActiveFilters ? tr.no_projects_match : null,
+        onClear: widget.onClearFilters,
+      );
     }
     final slivers = <Widget>[];
     if (showPinned) {
@@ -640,9 +648,11 @@ class ProjectCardKanban extends StatefulWidget {
     this.columnWidthUnits,
     this.onColumnWidthChanged,
     this.hasActiveFilters = false,
+    this.onClearFilters,
   });
 
   final bool hasActiveFilters;
+  final VoidCallback? onClearFilters;
   final List<Project> projects;
   final List<Category> categories;
   final ProjectCardBuilder cardBuilder;
@@ -780,7 +790,7 @@ class _ProjectCardKanbanState extends State<ProjectCardKanban> {
     final width = theme.space(_units);
     final noMatch = widget.projects.isEmpty && widget.hasActiveFilters;
     final board = noMatch
-        ? emptyProjectsView(theme: theme, noMatch: tr.no_projects_match)
+        ? emptyProjectsView(theme: theme, noMatch: tr.no_projects_match, onClear: widget.onClearFilters)
         : Builder(
             builder: (context) {
               return Scrollbar(

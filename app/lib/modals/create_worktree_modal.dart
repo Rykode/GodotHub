@@ -12,6 +12,7 @@ import '../ui/feedback/modal_shell.dart';
 import '../ui/reusables/labelled_field.dart';
 import '../ui/reusables/modal_kit.dart';
 import '../ui/reusables/path_field.dart';
+import 'protected_branch_modal.dart' show branchNameError;
 
 String worktreePathWithParent(String current, String parent) {
   final folder = current.replaceAll('\\', '/').replaceFirst(RegExp(r'/+$'), '').split('/').last;
@@ -62,11 +63,15 @@ class _CreateWorktreeModalState extends State<CreateWorktreeModal> {
   bool _busy = false;
   String? _error;
   String? _pathError;
+  String? _branchError;
 
   @override
   void initState() {
     super.initState();
     _path.addListener(() => setState(() => _pathError = null));
+    _branch.addListener(() {
+      if (_branchError != null) setState(() => _branchError = null);
+    });
   }
 
   @override
@@ -86,8 +91,13 @@ class _CreateWorktreeModalState extends State<CreateWorktreeModal> {
         (existing != null && worktreeFolderName(path) != existing
             ? ghTr('git:worktree_folder_must_match', args: {'branch': existing})
             : null);
-    if (pathError != null) {
-      setState(() => _pathError = pathError);
+    final newBranch = existing == null ? _branch.text.trim() : '';
+    final branchError = newBranch.isEmpty ? null : branchNameError(newBranch);
+    if (pathError != null || branchError != null) {
+      setState(() {
+        _pathError = pathError;
+        _branchError = branchError;
+      });
       return;
     }
     setState(() {
@@ -165,6 +175,7 @@ class _CreateWorktreeModalState extends State<CreateWorktreeModal> {
             else
               GhLabelledField(
                 label: ghTr('git:worktree_branch_label'),
+                error: _branchError,
                 hint: ghTr('git:worktree_branch_hint'),
                 child: GhFieldInput(
                   controller: _branch,

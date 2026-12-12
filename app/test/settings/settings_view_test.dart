@@ -310,7 +310,9 @@ void main() {
     await base.settle(tester);
     await tester.tap(find.text(ghTr('restart_now')));
     await base.settle(tester);
-    expect(host.last.useOsDecorations, !baseSettings.useOsDecorations);
+    // the relaunch fails in tests, so the toggle is put back after it was saved
+    expect(host.saved.any((s) => s.useOsDecorations == !baseSettings.useOsDecorations), isTrue);
+    expect(host.last.useOsDecorations, baseSettings.useOsDecorations);
     await base.drainToasts(tester);
   });
 

@@ -3,11 +3,14 @@ use std::io::{BufRead, BufReader, Write};
 use interprocess::local_socket::{prelude::*, GenericNamespaced, ListenerOptions, Stream};
 
 fn socket_name() -> String {
-    let user: String = crate::system::get_os_username()
-        .unwrap_or_default()
-        .chars()
-        .filter(char::is_ascii_alphanumeric)
-        .collect();
+    let full = crate::system::get_os_username().unwrap_or_default();
+    let mut user: String = full.chars().filter(char::is_ascii_alphanumeric).collect();
+    // Stripping alone would give "" to every user whose name has no ASCII letters, so they
+    // would share one socket. A hash of the real name keeps them apart.
+    if !full.is_ascii() {
+        let hash = full.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x100000001b3));
+        user.push_str(&format!("{hash:016x}"));
+    }
     format!("{}.{user}.sock", crate::APP.single_instance_key)
 }
 
@@ -31,8 +34,19 @@ fn forward_to(name: &str, args: &[String]) -> bool {
 
 fn listen_on<F>(name: &str, on_args: F) -> Result<(), String>
 where
-    F: Fn(Vec<String>) + Send + 'static,
+    F: Fn(Vec<String>) + Send + Sync + 'static,
 {
+    // `try_overwrite` also steals the socket of a live instance, so another launch that got here
+    // first must be left alone.
+    // After a relaunch the old instance is still shutting down; give it a moment instead of giving up.
+    let mut waited = 0;
+    while instance_alive(name) {
+        if waited >= 60 {
+            return Err("Another instance is already listening".into());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        waited += 1;
+    }
     let ns_name = name.to_ns_name::<GenericNamespaced>().map_err(|e| e.to_string())?;
     let listener = ListenerOptions::new()
         .name(ns_name)
@@ -42,14 +56,21 @@ where
     std::thread::Builder::new()
         .name("godothub-single-instance".into())
         .spawn(move || {
+            let on_args = std::sync::Arc::new(on_args);
             for connection in listener.incoming().filter_map(Result::ok) {
-                let mut line = String::new();
-                if BufReader::new(connection).read_line(&mut line).is_err() {
-                    continue;
-                }
-                if let Ok(args) = serde_json::from_str::<Vec<String>>(line.trim()) {
-                    on_args(args);
-                }
+                // One thread per client, so a client that connects and says nothing cannot block the rest.
+                let on_args = on_args.clone();
+                let _ = std::thread::Builder::new().name("godothub-single-instance-client".into()).spawn(move || {
+                    let mut line = String::new();
+                    // Arguments are a short JSON line; anything bigger is not a client of ours.
+                    let mut reader = BufReader::new(std::io::Read::take(connection, 1 << 20));
+                    if reader.read_line(&mut line).is_err() {
+                        return;
+                    }
+                    if let Ok(args) = serde_json::from_str::<Vec<String>>(line.trim()) {
+                        on_args(args);
+                    }
+                });
             }
         })
         .map(|_| ())
@@ -98,7 +119,7 @@ pub fn relaunch(args: &[String]) -> Result<(), String> {
 
 pub fn listen_for_other_instances<F>(on_args: F) -> Result<(), String>
 where
-    F: Fn(Vec<String>) + Send + 'static,
+    F: Fn(Vec<String>) + Send + Sync + 'static,
 {
     listen_on(&socket_name(), on_args)
 }

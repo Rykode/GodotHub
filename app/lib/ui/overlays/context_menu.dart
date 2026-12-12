@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../../motion/presence.dart';
+import '../core/interaction.dart';
 import 'menu.dart';
 import 'popup_registry.dart';
 
@@ -43,6 +44,7 @@ class _GhContextMenuState extends State<GhContextMenu> with WidgetsBindingObserv
   final Map<String, FocusNode> _nodes = {};
   final List<ScrollPosition> _scrollPositions = [];
   GhPopupHandle? _handle;
+  FocusNode? _returnFocus;
   Timer? _pendingSecondaryClose;
   bool _closed = false;
   bool _up = false;
@@ -52,6 +54,7 @@ class _GhContextMenuState extends State<GhContextMenu> with WidgetsBindingObserv
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _returnFocus = GhInputModality.keyboard.value ? FocusManager.instance.primaryFocus : null;
     _portal.show();
     _handle = GhPopupRegistry.open(close: _close, surface: () => null, origin: () => null, onEscape: _close);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -131,6 +134,12 @@ class _GhContextMenuState extends State<GhContextMenu> with WidgetsBindingObserv
     }
     _closed = true;
     _pendingSecondaryClose?.cancel();
+    // Only when the menu itself held focus: a click elsewhere has already moved it.
+    final target = _returnFocus;
+    _returnFocus = null;
+    if (target != null && target.context != null && _nodes.values.any((n) => n.hasFocus)) {
+      target.requestFocus();
+    }
     _handle?.release();
     _detachScroll();
     widget.onClose();
@@ -231,6 +240,7 @@ class _GhContextMenuState extends State<GhContextMenu> with WidgetsBindingObserv
               label: widget.label,
               child: GhMenuSurface(
                 compact: widget.compact,
+                maxHeight: MediaQuery.sizeOf(context).height - ghMenuViewportPad * 2,
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
               ),
             ),
@@ -307,6 +317,10 @@ class GhContextMenuArea extends StatefulWidget {
   State<GhContextMenuArea> createState() => _GhContextMenuAreaState();
 }
 
+class _OpenContextMenuIntent extends Intent {
+  const _OpenContextMenuIntent();
+}
+
 class _AreaMenu {
   _AreaMenu(this.generation, this.position);
 
@@ -346,33 +360,60 @@ class _GhContextMenuAreaState extends State<GhContextMenuArea> {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onSecondaryTapUp: widget.enabled ? (details) => _open(details.globalPosition) : null,
-      child: Stack(
-        // The wrapped child keeps the constraints it would have had without the menu area.
-        fit: StackFit.passthrough,
-        clipBehavior: Clip.none,
-        children: [
-          widget.child,
-          for (final menu in _menus)
-            Positioned(
-              key: ValueKey(menu.generation),
-              left: 0,
-              top: 0,
-              child: GhContextMenu(
-                items: widget.items(),
-                position: menu.position,
-                compact: widget.compact,
-                label: widget.label,
-                header: widget.header,
-                visible: !menu.closing,
-                onClose: () => _close(menu),
-                onExited: () => _remove(menu),
-              ),
-            ),
-        ],
+    return Shortcuts(
+      shortcuts: const {
+        SingleActivator(LogicalKeyboardKey.contextMenu): _OpenContextMenuIntent(),
+        SingleActivator(LogicalKeyboardKey.f10, shift: true): _OpenContextMenuIntent(),
+      },
+      child: Actions(
+        actions: {
+          _OpenContextMenuIntent: CallbackAction<_OpenContextMenuIntent>(
+            onInvoke: (_) {
+              if (widget.enabled) _openAtFocus();
+              return null;
+            },
+          ),
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onSecondaryTapUp: widget.enabled ? (details) => _open(details.globalPosition) : null,
+          child: Stack(
+            // The wrapped child keeps the constraints it would have had without the menu area.
+            fit: StackFit.passthrough,
+            clipBehavior: Clip.none,
+            children: [
+              widget.child,
+              for (final menu in _menus)
+                Positioned(
+                  key: ValueKey(menu.generation),
+                  left: 0,
+                  top: 0,
+                  child: GhContextMenu(
+                    items: widget.items(),
+                    position: menu.position,
+                    compact: widget.compact,
+                    label: widget.label,
+                    header: widget.header,
+                    visible: !menu.closing,
+                    onClose: () => _close(menu),
+                    onExited: () => _remove(menu),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
     );
+  }
+
+  /// Menu key and Shift+F10: opens at the start edge of the area, as a pointer press there would.
+  void _openAtFocus() {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) {
+      return;
+    }
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final inset = math.min(24.0, box.size.width / 2);
+    _open(box.localToGlobal(Offset(rtl ? box.size.width - inset : inset, box.size.height / 2)));
   }
 }

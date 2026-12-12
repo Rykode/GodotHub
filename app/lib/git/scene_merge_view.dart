@@ -9,7 +9,7 @@ import '../ui/core/button.dart';
 import '../ui/core/i18n.dart';
 import '../ui/feedback/modal_shell.dart';
 import '../ui/feedback/toast.dart';
-import 'git_actions.dart' show gitTr;
+import 'git_actions.dart' show gitShortError, gitTr, isBusyError;
 import 'git_controller.dart';
 import 'scene_diff_view.dart';
 
@@ -55,7 +55,7 @@ FaIconData _kindIcon(ConflictKind kind) => switch (kind) {
 
 /// The title line of a conflict: the node (or resource) and, for a property, its name.
 String _title(NodeConflict c) {
-  if (c.kind == ConflictKind.header) return 'header';
+  if (c.kind == ConflictKind.header) return gitTr('scene_merge_kind_header');
   if (c.kind == ConflictKind.property && c.path == '.') return '.';
   return c.path;
 }
@@ -149,12 +149,12 @@ class _SceneMergeModalState extends State<SceneMergeModal> {
       if (!mounted) return;
       setState(() {
         _applying = false;
-        _applyError = '$e'.replaceFirst('Exception: ', '');
+        _applyError = isBusyError(e) ? gitTr('operation_busy') : gitShortError(e).replaceFirst('Exception: ', '');
       });
       return;
     }
     ghToasts.pushToast(GhToastType.success, gitTr('scene_merge_applied', args: {'file': widget.file}));
-    widget.onClose();
+    if (mounted) widget.onClose();
   }
 
   Widget _body(BuildContext context, GhTheme theme) {
@@ -259,7 +259,7 @@ class _SceneMergeModalState extends State<SceneMergeModal> {
       icon: GhIcon(GhIcons.node, size: theme.space(5), color: theme.accentBright),
       title: widget.file,
       maxWidth: GhModalWidth.x3l,
-      onClose: widget.onClose,
+      onClose: _applying ? null : widget.onClose,
       bodyHeight: diffModalBodyHeightFor(context),
       error: _applyError,
       rawFooter: _footer(context, theme),

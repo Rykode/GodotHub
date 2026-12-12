@@ -47,18 +47,15 @@ void main() {
   });
 
   test('loads the todos of each project and keeps the load error', () async {
-    final container = createContainer([
-      projectTodosProvider('p1'),
-      projectTodosProvider('p2'),
-      projectTodosProvider('broken'),
-    ]);
+    final container = createContainer([projectTodosProvider('p1'), projectTodosProvider('p2'), projectTodosProvider('broken')]);
     expect(container.read(projectTodosProvider('p1')).loading, isTrue);
     await settle();
 
     expect(container.read(projectTodosProvider('p1')).todos.map((t) => t.id), ['a']);
     expect(container.read(projectTodosProvider('p2')).todos.map((t) => t.id), ['b', 'c']);
     final broken = container.read(projectTodosProvider('broken'));
-    expect(broken.loaded, isTrue);
+    expect(broken.loaded, isFalse);
+    expect(broken.todos, isEmpty);
     expect(broken.loading, isFalse);
     expect(broken.error, contains('bad json'));
 
@@ -127,5 +124,39 @@ void main() {
     expect(result.scanned, isTrue);
     expect(container.read(projectTodosProvider('p2')).todos.map((t) => t.id), ['synced']);
     expect(changes, 1);
+  });
+
+  test('a failed refresh keeps the loaded list instead of clearing it', () async {
+    final container = createContainer([projectTodosProvider('p1')]);
+    await settle();
+    server.remove('p1');
+    await container.read(projectTodosProvider('p1').notifier).refresh();
+    final state = container.read(projectTodosProvider('p1'));
+    expect(state.todos.map((t) => t.id), ['a']);
+    expect(state.error, isNotNull);
+  });
+
+  test('a synced list replaces a failed save so retrySave cannot write it back', () async {
+    rust.on('crateApiTodoSyncSyncProjectTodos', ({required String projectId, required bool scanComments}) async {
+      return TodoSyncResult(
+        todos: [todo('synced')],
+        scanned: false,
+        imported: BigInt.zero,
+        closed: BigInt.zero,
+        reopened: BigInt.zero,
+        updated: BigInt.zero,
+        closedByCommits: BigInt.zero,
+        gitAvailable: true,
+      );
+    });
+    final container = createContainer([projectTodosProvider('p1')]);
+    await settle();
+    final notifier = container.read(projectTodosProvider('p1').notifier);
+    failSave = true;
+    expect(await notifier.saveTodos([todo('x')]), isFalse);
+    failSave = false;
+    await notifier.sync(false);
+    expect(await notifier.retrySave(), isFalse);
+    expect(container.read(projectTodosProvider('p1')).todos.map((t) => t.id), ['synced']);
   });
 }

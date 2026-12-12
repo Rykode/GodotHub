@@ -40,13 +40,13 @@ void main() {
 
     await c.read(newsProvider.notifier).refresh();
     expect(rust.callCount('crateApiNewsFetchGodotNews'), 1);
-    expect(c.read(newsProvider).data.items, hasLength(newsPageSize));
+    expect(c.read(newsProvider).data.items, hasLength(25));
 
     fromCache = false;
     await c.read(newsProvider.notifier).reload();
     expect(rust.callCount('crateApiNewsFetchGodotNews'), 2);
     feed = c.read(newsProvider).data;
-    expect(feed.items, hasLength(newsPageSize));
+    expect(feed.items, hasLength(25));
     expect(feed.fromCache, isFalse);
 
     fail = true;

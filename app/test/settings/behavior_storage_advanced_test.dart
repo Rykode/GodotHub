@@ -302,6 +302,7 @@ void main() {
       await base.settle(tester, 4);
       expect(calls, contains('wipe'));
       expect(loads, greaterThan(loadsBefore));
+      await tester.pump(const Duration(seconds: 13));
     });
 
     testWidgets('restart confirms and reports relaunch errors; defaults emit shell signals', (tester) async {

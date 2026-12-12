@@ -88,14 +88,16 @@ class _DuplicateProjectModalState extends ConsumerState<DuplicateProjectModal> {
     setState(() => _busy = true);
     try {
       await ProjectsApi.duplicate(widget.project.id, trimmed, _dest);
-      ghToasts.pushToast(GhToastType.success, ghTr('project_duplicated'));
-      widget.onDuplicated();
-      widget.onClose();
     } catch (e) {
       ghToasts.pushToast(GhToastType.error, '$e');
-    } finally {
       if (mounted) setState(() => _busy = false);
+      return;
     }
+    ghToasts.pushToast(GhToastType.success, ghTr('project_duplicated'));
+    widget.onDuplicated();
+    if (!mounted) return;
+    setState(() => _busy = false);
+    widget.onClose();
   }
 
   @override
@@ -109,9 +111,9 @@ class _DuplicateProjectModalState extends ConsumerState<DuplicateProjectModal> {
       icon: GhIcon(GhIcons.copy, size: theme.space(5), color: theme.ink),
       title: tr.duplicate_project_title,
       maxWidth: GhModalWidth.md,
-      onClose: widget.onClose,
+      onClose: _busy ? null : widget.onClose,
       footer: ghModalActions(
-        trailing: [GhButton(onPressed: widget.onClose, label: tr.cancel)],
+        trailing: [GhButton(onPressed: _busy ? null : widget.onClose, label: tr.cancel)],
         primary: GhBusyButton(onPressed: canDuplicate ? _duplicate : null, busy: _busy, label: tr.duplicate),
       ),
       child: Padding(
@@ -124,7 +126,11 @@ class _DuplicateProjectModalState extends ConsumerState<DuplicateProjectModal> {
               label: tr.new_project_name,
               error: nameError,
               hint: _name.text.trim().isNotEmpty ? tr.folder_name_preview.args({'name': _folderName}) : null,
-              child: GhFieldInput(controller: _name, placeholder: tr.new_project_name),
+              child: GhFieldInput(
+                controller: _name,
+                placeholder: tr.new_project_name,
+                onSubmitted: (_) => _duplicate(),
+              ),
             ),
             GhPathField(
               key: const ValueKey('duplicate-destination'),

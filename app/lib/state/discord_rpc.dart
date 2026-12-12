@@ -165,6 +165,7 @@ class DiscordRpcNotifier extends Notifier<DiscordRpcState> {
   int _connectGeneration = 0;
   int _nameGeneration = 0;
   bool _ready = false;
+  Future<void>? _disconnecting;
   late DiscordRpcClient _client;
 
   @override
@@ -201,10 +202,18 @@ class DiscordRpcNotifier extends Notifier<DiscordRpcState> {
     final (enabled, appId) = target;
     if (!enabled || appId.isEmpty) {
       _setConnected(false);
-      _client.disconnect().catchError((Object _) {});
+      final disconnecting = _client.disconnect().catchError((Object _) {});
+      _disconnecting = disconnecting;
+      unawaited(
+        disconnecting.whenComplete(() {
+          if (identical(_disconnecting, disconnecting)) _disconnecting = null;
+        }),
+      );
       return;
     }
-    _client.connect(appId).then((_) {
+    final pendingDisconnect = _disconnecting;
+    final connecting = pendingDisconnect == null ? _client.connect(appId) : pendingDisconnect.then((_) => generation == _connectGeneration ? _client.connect(appId) : null);
+    connecting.then((_) {
       if (generation == _connectGeneration && ref.mounted) _setConnected(true);
     }, onError: (Object _) {});
   }

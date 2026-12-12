@@ -433,7 +433,7 @@ class _InstalledVersionCardState extends State<InstalledVersionCard> {
           Padding(
             padding: EdgeInsets.only(top: theme.space(0.5)),
             child: Text(
-              '${_tv('original_name')}: ${_v.tag}',
+              _tv('label_value', args: {'label': _tv('original_name'), 'value': _v.tag}),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: theme.text(size: GhTextSize.xs, mono: true, color: theme.muted),

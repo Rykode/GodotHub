@@ -13,7 +13,18 @@ fn templates_root(app: &AppHandle) -> PathBuf {
     dir
 }
 
+/// Ids come from the UI; one with a separator, a drive or `..` must not leave the templates folder.
+pub(crate) fn is_safe_id(id: &str) -> bool {
+    !id.is_empty()
+        && id != "."
+        && id != ".."
+        && !id.chars().any(|c| matches!(c, '/' | '\\' | ':') || (c as u32) < 32)
+}
+
 pub(crate) fn template_dir(app: &AppHandle, id: &str) -> PathBuf {
+    if !is_safe_id(id) {
+        return templates_root(app).join("_invalid_id_");
+    }
     templates_root(app).join(id)
 }
 
@@ -371,11 +382,14 @@ pub async fn get_template_preview(
     app: AppHandle,
     template_id: String,
 ) -> Result<Vec<TemplateFileEntry>, String> {
-    let dir = resolve_template_dir(&app, &template_id).ok_or("Template not found")?;
-
-    let mut entries = Vec::new();
-    list_files_recursive(&dir, &dir, &mut entries)?;
-    Ok(entries)
+    tokio::task::spawn_blocking(move || {
+        let dir = resolve_template_dir(&app, &template_id).ok_or("Template not found")?;
+        let mut entries = Vec::new();
+        list_files_recursive(&dir, &dir, &mut entries)?;
+        Ok(entries)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 fn list_files_recursive(
@@ -395,7 +409,8 @@ fn list_files_recursive(
             .map_err(|_| "Path error".to_string())?;
         let rel_str = rel.to_string_lossy().replace("\\", "/");
 
-        if path.is_dir() {
+        // file_type() does not follow links, so a link to a parent folder cannot loop.
+        if entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
             entries.push(TemplateFileEntry {
                 path: rel_str.clone() + "/",
                 is_dir: true,
@@ -569,6 +584,9 @@ pub fn sync_templates_with_scan_dir_blocking(app: &AppHandle) -> Result<Template
 
                 let _ = write_template_json(&dst, &t);
                 updated_names.push(format!("{} (moved)", t.name));
+            } else if source_to_folder.is_empty() {
+                // An empty scan folder is more likely an unmounted drive than a deleted library.
+                continue;
             } else {
                 delete_template_dir(app, &t.id);
                 removed_names.push(t.name.clone());
@@ -630,12 +648,28 @@ pub fn sync_templates_with_scan_dir_blocking(app: &AppHandle) -> Result<Template
 }
 
 fn swap_in(src: &Path, dir: &Path, template: &ProjectTemplate) -> Result<(), String> {
-    let staging = dir.with_extension("updating");
+    // Dot-prefixed so the scan-folder watcher does not pick the staging copy up as a template.
+    let staging = dir.with_file_name(format!(
+        ".{}.updating",
+        dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
+    ));
     let _ = remove_dir_force(&staging);
     copy_dir(src, &staging, &[".godot", ".git", "node_modules"])?;
     write_template_json(&staging, template)?;
     remove_dir_force(dir)?;
     fs::rename(&staging, dir).map_err(|e| e.to_string())
+}
+
+/// Applies an asset that was just merged into a template's own folder to the template's
+/// scan-folder copy too, so the next scan mirror does not prune it again.
+pub(crate) fn merge_asset_into_scan_copy(template_dir: &Path, asset_root: &Path) -> Result<(), String> {
+    let Some(template) = read_template_json(template_dir) else {
+        return Ok(());
+    };
+    match template.source_path.as_deref().map(PathBuf::from).filter(|p| p.is_dir()) {
+        Some(scan_copy) => crate::template_files::merge_asset_into(asset_root, &scan_copy),
+        None => Ok(()),
+    }
 }
 
 /// Replaces a library template's files with a newer download, keeping its id,
@@ -675,6 +709,15 @@ mod replace_tests {
     use super::*;
 
     #[test]
+    #[test]
+    fn ids_with_separators_or_dots_are_not_safe() {
+        for bad in ["", ".", "..", "a/b", "a\\b", "C:x", "..\\x"] {
+            assert!(!is_safe_id(bad), "{bad}");
+        }
+        assert!(is_safe_id("3f2b9c4e-1111-2222-3333-444455556666"));
+    }
+
+    #[test]
     fn swap_in_replaces_files_and_keeps_metadata() {
         let root = std::env::temp_dir().join(format!("godothub-swap-{}", Uuid::new_v4()));
         let dir = root.join("tpl");
@@ -703,7 +746,7 @@ mod replace_tests {
         assert!(dir.join("new.gd").exists());
         let saved = read_template_json(&dir).unwrap();
         assert_eq!(saved.source_asset_revision, Some(7));
-        assert!(!dir.with_extension("updating").exists());
+        assert!(!root.join(".tpl.updating").exists());
         fs::remove_dir_all(&root).unwrap();
     }
 }

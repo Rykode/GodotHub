@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../api/api.dart';
 import '../../design/design.dart';
 import '../../logic/features.dart';
+import '../../logic/pending_save.dart';
 import '../../logic/platform.dart';
 import '../../logic/settings_copy.dart';
 import '../../onboarding/feature_setup_picker.dart';
@@ -113,6 +114,7 @@ class BehaviorSettings extends ConsumerWidget {
           searchText: [
             _ts('behavior'),
             _ts('launch_console_label'),
+            _ts('builtin_console_label'),
             _ts('close_on_open_label'),
             _ts('minimize_tray_label'),
             _ts('reopen_label'),
@@ -163,10 +165,11 @@ class BehaviorSettings extends ConsumerWidget {
                   min: 1,
                   max: 10,
                   defaultValue: 5,
-                  onChanged: (value) {
-                    save((s) => copySettings(s, trayRecentProjectsCount: value.round()));
-                    ignoreAll(Api.refreshTrayMenu);
-                  },
+                  onChanged: (value) => ignoreAll(() async {
+                    await saveSettings(ref, (s) => copySettings(s, trayRecentProjectsCount: value.round()));
+                    await flushPendingSave();
+                    await Api.refreshTrayMenu();
+                  }),
                 ),
               ),
               GhKeyRecorder(

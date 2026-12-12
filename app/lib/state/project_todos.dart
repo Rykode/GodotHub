@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/project_todos.dart';
+import '../logic/friendly_error.dart';
 import '../logic/open_todos.dart';
 import '../src/rust/api/types.dart';
 
@@ -83,10 +84,12 @@ class ProjectTodosNotifier extends Notifier<ProjectTodosState> {
     try {
       final todos = await ProjectTodosApi.list(projectId);
       if (generation != _generation) return;
+      _lastKnown = todos;
       _set((s) => s.copyWith(todos: todos, loaded: true, loading: false));
     } catch (error) {
       if (generation != _generation) return;
-      _set((s) => s.copyWith(todos: const [], loaded: true, loading: false, error: () => '$error'));
+      // Keep whatever list we already have; an empty "loaded" list would let a later save wipe the file.
+      _set((s) => s.copyWith(loading: false, error: () => friendlyError(error)));
     }
   }
 
@@ -119,7 +122,7 @@ class ProjectTodosNotifier extends Notifier<ProjectTodosState> {
     } catch (error) {
       if (rememberFailure) {
         _failedTodos = nextTodos;
-        _set((s) => s.copyWith(saveError: () => '$error'));
+        _set((s) => s.copyWith(saveError: () => friendlyError(error)));
       }
       return false;
     } finally {
@@ -128,7 +131,11 @@ class ProjectTodosNotifier extends Notifier<ProjectTodosState> {
   }
 
   Future<TodoSyncResult> sync(bool scanComments) async {
-    final result = await ProjectTodosApi.sync(projectId, scanComments);
+    final run = _saveQueue.then((_) => ProjectTodosApi.sync(projectId, scanComments));
+    _saveQueue = run.then<void>((_) {}, onError: (Object _) {});
+    final result = await run;
+    _lastKnown = result.todos;
+    _failedTodos = null;
     _set((s) => s.copyWith(todos: result.todos));
     notifyTodosChanged();
     return result;

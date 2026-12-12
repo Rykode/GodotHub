@@ -235,23 +235,29 @@ class _GhModalShellState extends State<GhModalShell> {
           if (widget.error case final error? when error.isNotEmpty)
             Semantics(
               liveRegion: true,
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(theme.space(6), theme.space(1), theme.space(6), theme.space(3)),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: theme.space(2),
-                  children: [
-                    Padding(
-                      padding: EdgeInsets.only(top: theme.space(0.5)),
-                      child: GhIcon(GhIcons.alertTriangle, size: theme.space(3.5), color: theme.danger),
+              // A long error (a command's whole output) scrolls instead of pushing the footer out of the dialog.
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: math.max(theme.space(16), viewport.height * 0.25)),
+                child: SingleChildScrollView(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(theme.space(6), theme.space(1), theme.space(6), theme.space(3)),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: theme.space(2),
+                      children: [
+                        Padding(
+                          padding: EdgeInsets.only(top: theme.space(0.5)),
+                          child: GhIcon(GhIcons.alertTriangle, size: theme.space(3.5), color: theme.danger),
+                        ),
+                        Expanded(
+                          child: Text(
+                            error,
+                            style: theme.text(size: GhTextSize.xs, color: theme.dangerText, lineHeight: 1.5),
+                          ),
+                        ),
+                      ],
                     ),
-                    Expanded(
-                      child: Text(
-                        error,
-                        style: theme.text(size: GhTextSize.xs, color: theme.dangerText, lineHeight: 1.5),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),

@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 
 import '../design/design.dart';
@@ -9,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/events.dart';
 import '../api/projects.dart';
+import '../logic/duration.dart';
 import '../logic/running_projects.dart';
 import '../state/app_lifecycle.dart' show ghAppHidden;
 import 'providers.dart';
@@ -16,6 +16,8 @@ import '../ui/core/i18n.dart';
 import '../ui/feedback/toast.dart';
 import 'title_bar_theme.dart';
 import '../ui/shell/smooth_scroll.dart';
+
+export '../logic/duration.dart' show formatDuration;
 
 const timerStartDelayMs = 3000;
 
@@ -62,16 +64,6 @@ class RunningProjectsSource {
   final Stream<RunningProject> Function() launched;
   final Stream<String> Function() exited;
   final Future<void> Function(String id) stop;
-}
-
-String formatDuration(int ms) {
-  final totalSeconds = math.max(0, ms ~/ 1000);
-  final hours = totalSeconds ~/ 3600;
-  final minutes = (totalSeconds % 3600) ~/ 60;
-  final seconds = totalSeconds % 60;
-  if (hours > 0) return '${hours}h ${minutes}m';
-  if (minutes > 0) return '${minutes}m ${seconds}s';
-  return '${seconds}s';
 }
 
 String runningProjectsDescription(int count, [Translations? translations]) =>
@@ -246,7 +238,7 @@ class _RunningProjectsChipState extends ConsumerState<RunningProjectsChip> {
       ],
       builder: (context, controller, child) => TitleBarButton(
         key: const ValueKey('running-projects-chip'),
-        semanticLabel: context.tr.common.running,
+        semanticLabel: '${context.tr.common.running}: ${_running.length}',
         expanded: _open,
         onPressed: () => controller.isOpen ? controller.close() : controller.open(),
         builder: (context, hovered) => Container(
@@ -347,7 +339,7 @@ class _RunningProjectRowState extends State<_RunningProjectRow> {
                               subtitle,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: tokens.font(TbFontSize.x3s), fontFamily: 'monospace', color: tokens.mutedText(0.6)),
+                              style: TextStyle(fontSize: tokens.font(TbFontSize.x3s), fontFamily: GhFonts.mono, color: tokens.mutedText(0.6)),
                             ),
                           ],
                         ),

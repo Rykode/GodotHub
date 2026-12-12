@@ -44,7 +44,14 @@ class _LaunchArgsModalState extends State<LaunchArgsModal> {
     super.dispose();
   }
 
+  bool _has(String flag) => RegExp('(^|\\s)${RegExp.escape(flag)}(\\s|\$)').hasMatch(_args.text);
+
+  void _save() {
+    if (_dirty) widget.onSave(_args.text.trim());
+  }
+
   void _append(String flag) {
+    if (_has(flag)) return;
     final trimmed = _args.text.trim();
     final next = trimmed.isEmpty ? flag : '$trimmed $flag';
     _args.value = TextEditingValue(
@@ -67,7 +74,7 @@ class _LaunchArgsModalState extends State<LaunchArgsModal> {
       footer: ghModalActions(
         trailing: [GhButton(onPressed: widget.onClose, label: tr.cancel)],
         primary: GhButton(
-          onPressed: _dirty ? () => widget.onSave(_args.text.trim()) : null,
+          onPressed: _dirty ? _save : null,
           label: tr.save,
           variant: GhButtonVariant.primary,
         ),
@@ -86,6 +93,7 @@ class _LaunchArgsModalState extends State<LaunchArgsModal> {
                 GhTextInput(
                   controller: _args,
                   placeholder: tr.args_placeholder,
+                  onSubmitted: (_) => _save(),
                   mono: true,
                   background: theme.raised,
                   borderColor: theme.line,
@@ -119,7 +127,7 @@ class _LaunchArgsModalState extends State<LaunchArgsModal> {
                   children: [
                     for (final key in launchArgSuggestions)
                       GhPressable(
-                        onPressed: () => _append(ghTr(key)),
+                        onPressed: _has(ghTr(key)) ? null : () => _append(ghTr(key)),
                         tooltip: ghTr('${key}_desc'),
                         borderRadius: chipRadius,
                         builder: (context, states) => GhAnimatedBox(

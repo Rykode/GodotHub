@@ -95,7 +95,7 @@ void main() {
       'dev': [12, null, null],
       'pinned:': [null, 0, null],
       'pin:no': [0, null, 0],
-      'pin:maybe': [null, 0, null],
+      'pin:maybe': [null, null, null],
       'tag:sh': [0, null, null],
       'version:4': [0, null, 0],
       'engine:stable': [0, null, null],

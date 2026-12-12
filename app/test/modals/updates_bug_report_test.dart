@@ -373,7 +373,7 @@ void main() {
       await base.settle(tester, 2);
       expect(writes.keys.single, bugReportFileName(DateTime.now()));
       expect(writes.values.single, contains('## ${ghTr('bug_report_recent_errors')}'));
-      expect(find.text('C:/Users/me/Downloads/${writes.keys.single}'), findsOneWidget);
+      expect(find.text(ghTr('settings:saved_to_path', args: {'path': 'C:/Users/me/Downloads/${writes.keys.single}'})), findsOneWidget);
       await base.drainToasts(tester);
     });
 

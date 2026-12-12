@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../design/design.dart';
-import '../../motion/motion.dart';
 import '../core/interaction.dart';
+import '../core/tooltip.dart';
 import 'dashed_box.dart';
 
 class GhTextInput extends StatefulWidget {
@@ -120,7 +120,6 @@ class _GhTextInputState extends State<GhTextInput> {
   @override
   Widget build(BuildContext context) {
     final theme = GhTheme.of(context);
-    final motion = GhMotion.of(context);
     final focused = _focused || (GhForcedStates.maybeOf(context)?.focused ?? false);
     final style = theme.text(size: widget.size, weight: widget.weight, mono: widget.mono, color: widget.textColor ?? theme.ink);
     Widget field = Material(
@@ -159,7 +158,7 @@ class _GhTextInputState extends State<GhTextInput> {
     final radius = widget.borderRadius ?? BorderRadius.circular(theme.radiusItem);
     final dashed = widget.dashed && !focused;
     Widget box = GhAnimatedBox(
-      duration: motion.css(GhDurations.interactive),
+      duration: GhDurations.interactive,
       width: widget.width,
       color: widget.background,
       borderRadius: radius,
@@ -171,7 +170,7 @@ class _GhTextInputState extends State<GhTextInput> {
     if (dashed) box = GhDashedBox(color: border, radius: radius, child: box);
     if (!widget.enabled) box = Opacity(opacity: 0.4, child: box);
     if (widget.tooltip != null && widget.tooltip!.isNotEmpty) {
-      box = Tooltip(message: widget.tooltip, child: box);
+      box = GhTooltip(message: widget.tooltip, child: box);
     }
     return box;
   }

@@ -879,15 +879,41 @@ pub(crate) fn snapshot_before_env(
     label: &str,
     env: &[(&str, &str)],
 ) -> Result<Option<String>, String> {
+    snapshot_before_noted(path, label, env).map(|(id, _)| id)
+}
+
+/// Largest untracked file a snapshot copies. Bigger ones (and untracked `.godot` import caches) are left out.
+const SNAPSHOT_UNTRACKED_FILE_CAP: u64 = 64 * 1024 * 1024;
+
+/// Like [`snapshot_before_env`], and also returns the untracked paths that were left out (too big, or import cache).
+/// Conflicted files are included: their work-tree bytes, markers and all, are saved.
+pub(crate) fn snapshot_before_noted(
+    path: &str,
+    label: &str,
+    env: &[(&str, &str)],
+) -> Result<(Option<String>, Vec<String>), String> {
     let ctx = repo_ctx(path, env)?;
-    let entries: Vec<StatusEntry> = status_entries(&ctx.top, &[], env)?
-        .into_iter()
-        .filter(|e| !e.unmerged() && !is_directory(&ctx, e))
-        .collect();
-    if entries.is_empty() {
-        return Ok(None);
+    let mut left_out = Vec::new();
+    let mut entries: Vec<StatusEntry> = Vec::new();
+    for e in status_entries(&ctx.top, &[], env)? {
+        if is_directory(&ctx, &e) {
+            continue;
+        }
+        if e.untracked() {
+            let cache = e.path.split('/').any(|part| part == ".godot");
+            let big = std::fs::symlink_metadata(std::path::Path::new(&ctx.top).join(&e.path))
+                .is_ok_and(|m| m.is_file() && m.len() > SNAPSHOT_UNTRACKED_FILE_CAP);
+            if cache || big {
+                left_out.push(e.path.clone());
+                continue;
+            }
+        }
+        entries.push(e);
     }
-    snapshot_entries(&ctx, label, &entries, env).map(Some)
+    if entries.is_empty() {
+        return Ok((None, left_out));
+    }
+    snapshot_entries(&ctx, label, &entries, env).map(|id| (Some(id), left_out))
 }
 
 fn is_directory(ctx: &RepoCtx, entry: &StatusEntry) -> bool {
@@ -913,7 +939,14 @@ fn chunks(paths: &[String]) -> Vec<Vec<&str>> {
 
 /// Removes a regular file or a symlink (never followed) and the folders it leaves empty. `Ok(true)`: it is gone
 /// (or already was). `Ok(false)`: it is something else (a folder, a device, a socket) and was left alone.
+#[cfg(test)]
 fn remove_with_empty_parents(top: &str, rel: &str) -> Result<bool, String> {
+    remove_below(top, top, rel)
+}
+
+/// Like [`remove_with_empty_parents`], but the emptied folders are only removed below `stop` (the project folder,
+/// which may sit inside the repository), never `stop` itself.
+fn remove_below(top: &str, stop: &str, rel: &str) -> Result<bool, String> {
     let full = std::path::Path::new(top).join(rel);
     let meta = match std::fs::symlink_metadata(&full) {
         Ok(m) => m,
@@ -930,7 +963,7 @@ fn remove_with_empty_parents(top: &str, rel: &str) -> Result<bool, String> {
     } else {
         return Ok(false);
     }
-    let root = std::path::Path::new(top);
+    let root = std::path::Path::new(stop);
     let mut dir = full.parent().map(|p| p.to_path_buf());
     while let Some(d) = dir {
         if d == root || !d.starts_with(root) || std::fs::remove_dir(&d).is_err() {
@@ -985,7 +1018,7 @@ fn discard_entries(
     let mut left = Vec::new();
     let mut failed = Vec::new();
     for rel in &delete {
-        match remove_with_empty_parents(&ctx.top, rel) {
+        match remove_below(&ctx.top, &project_root(ctx), rel) {
             Ok(true) => {}
             Ok(false) => left.push(rel.clone()),
             Err(e) => failed.push(e),
@@ -995,6 +1028,13 @@ fn discard_entries(
         return Err(format!("Couldn't remove {}", failed.join("; ")));
     }
     Ok(left)
+}
+
+fn project_root(ctx: &RepoCtx) -> String {
+    std::path::Path::new(&ctx.top)
+        .join(ctx.prefix.trim_end_matches('/'))
+        .to_string_lossy()
+        .to_string()
 }
 
 fn relative_to_project(ctx: &RepoCtx, path: &str) -> String {
@@ -1120,13 +1160,36 @@ fn list_snapshot_refs(ctx: &RepoCtx, env: &[(&str, &str)]) -> Result<Vec<Snapsho
     Ok(refs)
 }
 
+/// Snapshot ids that a `godothub/pre-*` version snapshot tag points at (`dirty: <id>` in its message): rolling back
+/// needs them, so they are never pruned.
+fn ids_kept_by_upgrade_tags(ctx: &RepoCtx, env: &[(&str, &str)]) -> std::collections::HashSet<String> {
+    let mut ids = std::collections::HashSet::new();
+    let Ok(out) = git_env(
+        &ctx.top,
+        &["for-each-ref", "--format=%(contents)%1e", "refs/tags/godothub/pre-*"],
+        env,
+    ) else {
+        return ids;
+    };
+    for line in String::from_utf8_lossy(&out.stdout).lines() {
+        if let Some(id) = line.trim_start_matches('\u{1e}').strip_prefix("dirty:") {
+            let id = id.trim();
+            if valid_snapshot_id(id) {
+                ids.insert(id.to_string());
+            }
+        }
+    }
+    ids
+}
+
 /// Deletes snapshots older than 14 days, then everything beyond the newest 50.
 fn prune_at(ctx: &RepoCtx, now: i64, env: &[(&str, &str)]) -> Result<usize, String> {
     let refs = list_snapshot_refs(ctx, env)?;
+    let kept = ids_kept_by_upgrade_tags(ctx, env);
     let doomed: Vec<&SnapshotRef> = refs
         .iter()
         .enumerate()
-        .filter(|(i, r)| now - r.timestamp > SNAPSHOT_MAX_AGE_SECS || *i >= SNAPSHOT_MAX_COUNT)
+        .filter(|(i, r)| (now - r.timestamp > SNAPSHOT_MAX_AGE_SECS || *i >= SNAPSHOT_MAX_COUNT) && !kept.contains(&r.id))
         .map(|(_, r)| r)
         .collect();
     if doomed.is_empty() {
@@ -1172,12 +1235,16 @@ fn safe_relative_path(path: &str) -> bool {
     if path.is_empty() || path.contains('\0') || bytes[0] == b'/' || bytes[0] == b'\\' {
         return false;
     }
-    if bytes.len() > 1 && bytes[1] == b':' {
+    // NTFS reads `name:stream` and `.git::$INDEX_ALLOCATION` as other names for a file or folder, and 8.3 short
+    // names (`GIT~1`) as aliases, so on Windows a colon or a `~digit` is refused. Linux allows both.
+    let windows = cfg!(windows);
+    if windows && path.contains(':') {
         return false;
     }
     path.split(['/', '\\']).all(|part| {
         let name = part.trim_end_matches(['.', ' ']).to_ascii_lowercase();
-        !part.is_empty() && part != "." && part != ".." && name != ".git" && name != "git~1"
+        let short = windows && name.split('~').skip(1).any(|r| r.starts_with(|c: char| c.is_ascii_digit()));
+        !part.is_empty() && part != "." && part != ".." && name != ".git" && name != "git~1" && !short
     })
 }
 
@@ -1257,7 +1324,7 @@ pub(crate) fn restore_snapshot(path: &str, id: &str, env: &[(&str, &str)]) -> Re
                 write_restored_file(&ctx.top, file, &entry.mode, &blob.stdout)?;
             }
             None => {
-                remove_with_empty_parents(&ctx.top, file)?;
+                remove_below(&ctx.top, &project_root(&ctx), file)?;
             }
         }
         match index.iter().find(|e| &e.path == file) {
@@ -1298,7 +1365,19 @@ pub(crate) fn restore_snapshot(path: &str, id: &str, env: &[(&str, &str)]) -> Re
 fn write_restored_file(top: &str, rel: &str, mode: &str, bytes: &[u8]) -> Result<(), String> {
     let full = std::path::Path::new(top).join(rel);
     if let Some(parent) = full.parent() {
+        // A symlinked folder on the way would send the write outside the work tree, so none is followed.
+        let mut walk = std::path::PathBuf::from(top);
+        let below = parent.strip_prefix(top).unwrap_or(parent);
+        for part in below.components() {
+            walk.push(part);
+            if std::fs::symlink_metadata(&walk).is_ok_and(|m| m.is_symlink()) {
+                return Err(format!("{rel}: a folder on the way is a link, so it was not written"));
+            }
+        }
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    if std::fs::symlink_metadata(&full).is_ok_and(|m| m.is_symlink()) && mode != "120000" {
+        std::fs::remove_file(&full).or_else(|_| std::fs::remove_dir(&full)).map_err(|e| format!("{rel}: {e}"))?;
     }
     #[cfg(unix)]
     if mode == "120000" {
@@ -1406,15 +1485,37 @@ pub(crate) fn git_ok(path: &str, args: &[&str], env: &[(&str, &str)]) -> bool {
         .unwrap_or(false)
 }
 
-pub(crate) fn unmerged_files(path: &str, env: &[(&str, &str)]) -> Vec<String> {
-    let Ok(out) = git_env(path, &["diff", "--name-only", "--diff-filter=U", "-z"], env) else {
-        return Vec::new();
-    };
-    String::from_utf8_lossy(&out.stdout)
+/// Conflicted paths under the project folder, relative to it (what checkout and add need when the project sits in
+/// a repo subfolder). A git failure is an error, not an empty list.
+pub(crate) fn unmerged_files(path: &str, env: &[(&str, &str)]) -> Result<Vec<String>, String> {
+    let out = git_env(path, &["ls-files", "-u", "-z"], env)?;
+    if !out.status.success() {
+        return Err(failure(&out, "Couldn't read the conflicts"));
+    }
+    let mut seen = std::collections::HashSet::new();
+    let mut files = Vec::new();
+    for record in String::from_utf8_lossy(&out.stdout).split('\0') {
+        let Some((_, file)) = record.split_once('\t') else {
+            continue;
+        };
+        if seen.insert(file.to_string()) {
+            files.push(file.to_string());
+        }
+    }
+    Ok(files)
+}
+
+/// Conflicted paths anywhere in the repository (root-relative).
+fn unmerged_anywhere(path: &str, env: &[(&str, &str)]) -> Result<Vec<String>, String> {
+    let out = git_env(path, &["diff", "--name-only", "--diff-filter=U", "-z"], env)?;
+    if !out.status.success() {
+        return Err(failure(&out, "Couldn't read the conflicts"));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout)
         .split('\0')
         .filter(|p| !p.is_empty())
         .map(str::to_string)
-        .collect()
+        .collect())
 }
 
 fn merge_branch(
@@ -1444,6 +1545,9 @@ fn merge_branch(
                 .into(),
         );
     }
+    if !unmerged_anywhere(path, env)?.is_empty() {
+        return Err("Resolve or abort pending conflicts first.".into());
+    }
     let spec = format!("{branch}^{{commit}}");
     if !rev_ok(path, &spec, env) {
         return Err(format!("There is no branch named {branch}."));
@@ -1468,15 +1572,15 @@ fn merge_branch(
             conflicts: Vec::new(),
         });
     }
-    let conflicts = unmerged_files(path, env);
+    let conflicts = unmerged_files(path, env)?;
     let merging = rev_ok(path, "MERGE_HEAD", env);
     if !merging && conflicts.is_empty() {
         // Refused before touching anything, e.g. local changes the merge would overwrite.
         return Err(failure(&out, "The merge could not start"));
     }
-    if strategy == MergeStrategy::Squash && !merging {
-        // A squash has no MERGE_HEAD, so `merge --abort` can't undo it. `reset --merge` drops the half-applied
-        // squash and keeps local edits that were there before.
+    if strategy == MergeStrategy::Squash && !merging && !conflicts.is_empty() {
+        // A squash has no MERGE_HEAD, so `merge --abort` can't undo it. Nothing was unmerged before this squash
+        // (checked above), so `reset --merge` only drops what it left and keeps earlier local edits.
         let reset = git_env(path, &["reset", "--merge"], env)?;
         if !reset.status.success() {
             return Err(failure(
@@ -1532,6 +1636,10 @@ fn list_tags(path: &str, env: &[(&str, &str)]) -> Result<Vec<TagInfo>, String> {
         let record = record.trim_start_matches('\n');
         let fields: Vec<&str> = record.splitn(6, '\u{1f}').collect();
         if fields.len() < 6 {
+            continue;
+        }
+        // The upgrade snapshot tags are GodotHub's own and stay out of the user's tag list.
+        if fields[0].starts_with("refs/tags/godothub/pre-") {
             continue;
         }
         let annotated = fields[1] == "tag";
@@ -1634,7 +1742,7 @@ fn push_tag(path: &str, remote: &str, name: &str, env: &[(&str, &str)]) -> Resul
     }
     valid_tag_name(path, name, env)?;
     existing_remote(path, remote, env)?;
-    if !rev_ok(path, &format!("refs/tags/{name}"), env) {
+    if name.starts_with("godothub/pre-") || !rev_ok(path, &format!("refs/tags/{name}"), env) {
         return Err(format!("There is no tag named {name}."));
     }
     let out = git_env(path, &["push", remote, &format!("refs/tags/{name}")], env)?;
@@ -1707,7 +1815,7 @@ fn valid_remote_name(path: &str, name: &str, env: &[(&str, &str)]) -> Result<(),
     Ok(())
 }
 
-fn valid_remote_url(url: &str) -> Result<(), String> {
+pub(crate) fn valid_remote_url(url: &str) -> Result<(), String> {
     let bad = || Err("That is not a valid remote URL.".to_string());
     if url.is_empty()
         || url != url.trim()
@@ -2155,7 +2263,7 @@ fn settle(
             }
             return Err(last);
         }
-        let conflicts = unmerged_files(path, env);
+        let conflicts = unmerged_files(path, env)?;
         if !conflicts.is_empty() {
             return Ok(MergeResult {
                 state: MergeState::Conflicts,
@@ -2248,7 +2356,7 @@ pub(crate) fn continue_operation(path: &str, env: &[(&str, &str)]) -> Result<Mer
     settle(path, sequence, &out, &before, &all)
 }
 
-fn abort_operation(path: &str, env: &[(&str, &str)]) -> Result<(), String> {
+pub(crate) fn abort_operation(path: &str, env: &[(&str, &str)]) -> Result<(), String> {
     let args: [&str; 2] = match operation_state(path, env)? {
         OperationState::CherryPicking => ["cherry-pick", "--abort"],
         OperationState::Reverting => ["revert", "--abort"],
@@ -2286,6 +2394,7 @@ fn trim_ignore_end(line: &str) -> &str {
 /// git's negation (re-include something an earlier pattern ignored) and is accepted as written; only a bare `!` is
 /// refused. The UI never builds a negated pattern, it escapes a literal `\!`.
 fn normalize_ignore_pattern(raw: &str) -> Result<String, String> {
+    // Typed input: stray leading spaces are dropped. A name that really starts with a space is written `\ name`.
     let trimmed = trim_ignore_end(raw.trim_start());
     if trimmed.chars().any(|c| c == '\n' || c == '\r' || c == '\0') {
         return Err("An ignore pattern is a single line.".into());
@@ -2297,7 +2406,8 @@ fn normalize_ignore_pattern(raw: &str) -> Result<String, String> {
         let c = chars[i];
         if c == '\\' {
             match chars.get(i + 1) {
-                Some(&next) if "#! *?[]".contains(next) => {
+                // `*` and `?` cannot be in a Windows file name, so there `\*` is a separator before a glob.
+                Some(&next) if "#! *?[]".contains(next) && !(cfg!(windows) && "*?".contains(next)) => {
                     out.push('\\');
                     out.push(next);
                     i += 2;
@@ -2315,7 +2425,7 @@ fn normalize_ignore_pattern(raw: &str) -> Result<String, String> {
     while let Some(rest) = out.strip_prefix("./") {
         out = rest.to_string();
     }
-    if out.is_empty() || out == "/" || out == "!" {
+    if out.trim().is_empty() || out == "/" || out == "!" {
         return Err("Enter something to ignore.".into());
     }
     if out.starts_with('#') {
@@ -2378,6 +2488,7 @@ fn ignore_add(
         Err(e) => return Err(format!("Couldn't read {shown}: {e}")),
     };
     if existing
+        .trim_start_matches('\u{feff}')
         .lines()
         .any(|line| trim_ignore_end(line) == pattern)
     {
@@ -2401,7 +2512,16 @@ fn ignore_add(
     if let Some(parent) = file.parent() {
         std::fs::create_dir_all(parent).map_err(|e| format!("Couldn't create {shown}: {e}"))?;
     }
-    std::fs::write(&file, text).map_err(|e| format!("Couldn't write {shown}: {e}"))?;
+    let tmp = file.with_file_name(format!(
+        "{}.godothub-tmp",
+        file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
+    ));
+    std::fs::write(&tmp, text)
+        .and_then(|_| std::fs::rename(&tmp, &file))
+        .map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            format!("Couldn't write {shown}: {e}")
+        })?;
     Ok(IgnoreResult {
         added: true,
         pattern,
@@ -2656,9 +2776,10 @@ fn file_diff_side(
     if !out.status.success() {
         return Err(failure(&out, "Could not read the diff"));
     }
-    Ok(crate::git::parse_diff_exact(&String::from_utf8_lossy(
-        &out.stdout,
-    )))
+    // A lossy conversion would turn a non-UTF-8 byte into U+FFFD and a patch built from it would stage that instead.
+    let text = String::from_utf8(out.stdout)
+        .map_err(|_| "This file is not UTF-8 text, so it can only be staged whole.".to_string())?;
+    Ok(crate::git::parse_diff_exact(&text))
 }
 
 /// Applies `patch` to the index only (the working tree is never touched), or reverses it out of the index.
@@ -4119,3 +4240,7 @@ mod fix1_tests;
 #[cfg(test)]
 #[path = "git_ops_patch_tests.rs"]
 mod patch_tests;
+
+#[cfg(test)]
+#[path = "git_ops_hardening_tests.rs"]
+mod fix2_tests;

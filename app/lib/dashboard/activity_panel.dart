@@ -15,11 +15,12 @@ import 'dashboard_logic.dart';
 import 'dashboard_parts.dart';
 
 class DashActivityPanel extends StatefulWidget {
-  const DashActivityPanel({super.key, required this.insights, required this.timeFormat, required this.active});
+  const DashActivityPanel({super.key, required this.insights, required this.timeFormat, required this.active, this.workspaceId = ''});
 
   final TimeInsights? insights;
   final LastOpenedTimeFormat timeFormat;
   final bool active;
+  final String workspaceId;
 
   @override
   State<DashActivityPanel> createState() => _DashActivityPanelState();
@@ -41,7 +42,7 @@ class _DashActivityPanelState extends State<DashActivityPanel> {
   @override
   void didUpdateWidget(DashActivityPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.active && !oldWidget.active) _load();
+    if (widget.active && (!oldWidget.active || oldWidget.workspaceId != widget.workspaceId)) _load();
   }
 
   void _load() {
@@ -195,13 +196,13 @@ class _DashActivityPanelState extends State<DashActivityPanel> {
       DashInsightChip(
         icon: GhIcons.clock,
         label: td('dashboard_activity_tracked'),
-        value: total > 0 ? formatDuration(total * 1000) : '-',
+        value: total > 0 ? formatDuration(total * 1000) : '—',
         tone: theme.accentBright,
       ),
       DashInsightChip(
         icon: GhIcons.stopwatch,
         label: td('dashboard_activity_peak'),
-        value: total > 0 ? formatDuration(max * 1000) : '-',
+        value: total > 0 ? formatDuration(max * 1000) : '—',
         tone: theme.accent,
       ),
       DashInsightChip(
@@ -213,7 +214,7 @@ class _DashActivityPanelState extends State<DashActivityPanel> {
       DashInsightChip(
         icon: GhIcons.gamepad,
         label: td('dashboard_insights_productive_day'),
-        value: weekday == null ? '-' : weekdayName(weekday),
+        value: weekday == null ? '—' : weekdayName(weekday),
         tone: theme.mint,
       ),
     ];
@@ -333,7 +334,8 @@ class _BarState extends State<_Bar> {
               child: Text(
                 widget.showLabel ? widget.label : '',
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                softWrap: false,
+                overflow: TextOverflow.visible,
                 textAlign: TextAlign.center,
                 style: theme.text(size: GhTextSize.x4s, color: theme.mutedText(0.6)),
               ),

@@ -91,14 +91,7 @@ void main() {
     await notifier.assignFolder('a', '/x');
     await notifier.unassignFolder('a', '/x');
 
-    expect(calls, [
-      'create:New:#123',
-      'rename:a:Art',
-      'update:b:Bee:#000:true',
-      'delete:n',
-      'add:a:/x',
-      'removeFolder:a:/x',
-    ]);
+    expect(calls, ['create:New:#123', 'rename:a:Art', 'update:b:Bee:#000:true', 'delete:n', 'add:a:/x', 'removeFolder:a:/x']);
     expect(rust.callCount(_list), before + 6);
   });
 
@@ -135,8 +128,16 @@ void main() {
     fail = true;
     final before = rust.callCount(_list);
     await expectLater(notifier.reorder(['b', 'c']), throwsStateError);
-    expect(ids(container.read(categoriesProvider).data), ['a', 'b', 'c']);
+    expect(ids(container.read(categoriesProvider).data), ['b', 'c', 'a']);
     expect(rust.callCount(_list), before);
-    expect(calls, ['reorder:c,a,b', 'reorder:b,c']);
+    expect(calls, ['reorder:c,a,b', 'reorder:b,c,a']);
+  });
+
+  test('reorder with a partial list appends the missing ids in their current order', () async {
+    final container = createContainer([categoriesProvider]);
+    await settle();
+    await container.read(categoriesProvider.notifier).reorder(['c']);
+    expect(ids(container.read(categoriesProvider).data), ['c', 'a', 'b']);
+    expect(calls.last, 'reorder:c,a,b');
   });
 }

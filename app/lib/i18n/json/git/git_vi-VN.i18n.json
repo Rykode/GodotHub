@@ -285,14 +285,26 @@
   "split_include": "Include this commit",
   "split_message": "Commit message",
   "split_merge_up": "Merge into previous",
-  "split_files": "{{count}} files",
+  "split_files(plural)": {
+    "other": "${count} files"
+  },
   "split_more": "{{count}} more",
-  "split_confirm": "Make {{count}} commits",
-  "split_done": "Made {{count}} commits.",
-  "split_left_unstaged": "{{count}} partly staged files were left unstaged. Their changes are still in your working tree.",
-  "split_stopped": "Stopped at \"{{message}}\": {{error}} Made {{count}} commits so far: {{landed}}. The rest is still in your working tree.",
+  "split_confirm(plural)": {
+    "other": "Make ${count} commits"
+  },
+  "split_done(plural)": {
+    "other": "Made ${count} commits."
+  },
+  "split_left_unstaged(plural)": {
+    "other": "${count} partly staged files were left unstaged. Their changes are still in your working tree."
+  },
+  "split_stopped(plural)": {
+    "other": "Stopped at \"{{message}}\": {{error}} Made ${count} commits so far: {{landed}}. The rest is still in your working tree."
+  },
   "split_stopped_none": "Stopped at \"{{message}}\": {{error}} No commits were made, and your changes are untouched.",
-  "split_skipped_empty": "{{count}} group(s) had nothing real to commit (often only line endings) and were left alone.",
+  "split_skipped_empty(plural)": {
+    "other": "${count} groups had nothing real to commit (often only line endings) and were left alone."
+  },
   "pr_state_open": "Open",
   "pr_state_draft": "Draft",
   "pr_state_merged": "Merged",
@@ -440,5 +452,28 @@
   "rebase_skipped": "Commit skipped.",
   "precommit_context_changed": "The project or branch changed while the check ran, so nothing was committed.",
   "rebase_stash_conflict": "The rebase finished, but putting your stashed changes back conflicted in {{count}} file(s). Your stash is kept. Fix the conflict markers in those files, or run stash pop again.",
-  "asset_too_many_pixels": "{{width}} x {{height}} pixels, {{size}}. Too large to preview here."
+  "asset_too_many_pixels": "{{width}} x {{height}} pixels, {{size}}. Too large to preview here.",
+  "pushing": "Pushing…",
+  "pulling": "Pulling…",
+  "no_current_branch": "There is no current branch.",
+  "no_remote_configured": "No git remote is configured for this project",
+  "worktree_open_editor": "Open in Godot",
+  "history_capped": "Showing the latest {{count}} commits",
+  "delete_branch_title": "Delete {{branch}}?",
+  "delete_branch_desc": "The branch is removed from this repository. Commits that exist only on this branch can be lost.",
+  "drop_stash_title": "Drop {{stash}}?",
+  "drop_stash_desc": "The stashed changes are deleted and cannot be brought back.",
+  "discard_all_confirm_title": "Discard all changes?",
+  "discard_all_confirm_desc": "Your uncommitted changes are put in a stash first, so you can bring them back from the Branches tab.",
+  "sync_no_remote": "Add a remote to sync this repository.",
+  "sync_detached": "Sync needs a branch, but HEAD is detached.",
+  "group_action_filtered": "Clear the filter to stage or unstage everything",
+  "commit_nothing": "There are no changes to commit",
+  "merge_resolved_hint": "All conflicts are resolved. Commit to finish the merge.",
+  "markers_left_title": "Conflict markers are still in the file",
+  "markers_left_desc": "{{file}} still has conflict markers (<<<<<<< or >>>>>>>). Mark it as resolved anyway?",
+  "markers_left_confirm": "Mark as resolved",
+  "operation_busy": "Another git operation is still running. Try again in a moment.",
+  "snapshot_rollback_dirty_kept": "The changes that were not committed at the time could not be put back. They are still saved as snapshot {{id}}.",
+  "snapshot_rollback_moved": "The branch has moved since the snapshot, so the restored files show as changes against it. Review them before committing."
 }

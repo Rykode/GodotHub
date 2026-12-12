@@ -22,13 +22,6 @@ Future<List<CommitGroup>?> showGitSplitDialog(BuildContext context, List<CommitG
   (modal) => GitSplitDialog(groups: groups, onClose: (chosen) => Navigator.of(modal).pop(chosen)),
 );
 
-/// The first line of an error, cut short: a failed commit carries git's whole status listing, which no toast can show.
-String _shortError(Object? error) {
-  final text = '$error'.replaceFirst('CoreError: ', '');
-  final line = text.split('\n').map((l) => l.trim()).firstWhere((l) => l.isNotEmpty, orElse: () => text.trim());
-  return line.length > 160 ? '${line.substring(0, 160)}…' : line;
-}
-
 /// The commit bar's "Split into commits" flow: ask, check the identity, commit the chosen groups in order and report.
 /// [precommit] is the project check, run once before the first commit; false stops the split. Returns true when every chosen group landed.
 Future<bool> gitSplitFlow(
@@ -49,25 +42,24 @@ Future<bool> gitSplitFlow(
   if (!ran || done == null) return false;
   if (done.ok) {
     if (done.landed.isNotEmpty) {
-      ghToasts.pushToast(GhToastType.success, gitTr('split_done', args: {'count': '${done.landed.length}'}));
+      ghToasts.pushToast(GhToastType.success, gitTr('split_done', count: done.landed.length));
     }
     if (done.skipped.isNotEmpty) {
-      ghToasts.pushToast(GhToastType.info, gitTr('split_skipped_empty', args: {'count': '${done.skipped.length}'}));
+      ghToasts.pushToast(GhToastType.info, gitTr('split_skipped_empty', count: done.skipped.length));
     }
     if (done.leftUnstaged.isNotEmpty) {
-      ghToasts.pushToast(GhToastType.info, gitTr('split_left_unstaged', args: {'count': '${done.leftUnstaged.length}'}));
+      ghToasts.pushToast(GhToastType.info, gitTr('split_left_unstaged', count: done.leftUnstaged.length));
     }
     return true;
   }
   final args = {
     'message': done.failed?.label.split('\n').first ?? '',
-    'error': _shortError(done.error),
+    'error': gitShortError(done.error),
     'landed': done.landed.map((g) => g.label.split('\n').first).join(', '),
-    'count': '${done.landed.length}',
   };
   ghToasts.pushToast(
     GhToastType.error,
-    done.landed.isEmpty ? gitTr('split_stopped_none', args: args) : gitTr('split_stopped', args: args),
+    done.landed.isEmpty ? gitTr('split_stopped_none', args: args) : gitTr('split_stopped', args: args, count: done.landed.length),
     ttlMs: gitRestoreToastMs,
   );
   return false;
@@ -124,13 +116,16 @@ class _GitSplitDialogState extends State<GitSplitDialog> {
     return chosen.isNotEmpty && chosen.every((d) => d.message.text.trim().isNotEmpty);
   }
 
+  /// Folding is only offered between two groups that are both in or both out, so a group the user left out is never
+  /// committed with its neighbour (and one that is in never loses files to it).
+  bool _canMergeUp(int index) => index > 0 && _drafts[index].include == _drafts[index - 1].include;
+
   /// Folds the group at [index] into the one before it. The upper group keeps its message.
   void _mergeUp(int index) {
     if (index <= 0) return;
     final upper = _drafts[index - 1];
     final lower = _drafts.removeAt(index);
     upper.group = upper.group.copyWith(paths: [...upper.group.paths, ...lower.group.paths]);
-    if (lower.include && !upper.include) upper.include = true;
     lower.message.dispose();
     setState(() {});
   }
@@ -143,7 +138,7 @@ class _GitSplitDialogState extends State<GitSplitDialog> {
   String _files(CommitGroup g) {
     final shown = g.paths.take(gitSplitSamplePaths).join(', ');
     final more = g.paths.length - gitSplitSamplePaths;
-    final count = gitTr('split_files', args: {'count': '${g.paths.length}'});
+    final count = gitTr('split_files', count: g.paths.length);
     return more > 0 ? '$count: $shown, ${gitTr('split_more', args: {'count': '$more'})}' : '$count: $shown';
   }
 
@@ -186,7 +181,7 @@ class _GitSplitDialogState extends State<GitSplitDialog> {
                 if (index > 0)
                   GhButton(
                     key: ValueKey('git-split-merge-$index'),
-                    onPressed: () => _mergeUp(index),
+                    onPressed: _canMergeUp(index) ? () => _mergeUp(index) : null,
                     label: gitTr('split_merge_up'),
                     variant: GhButtonVariant.outline,
                     size: GhTextSize.x2s,
@@ -228,7 +223,7 @@ class _GitSplitDialogState extends State<GitSplitDialog> {
         GhButton(
           key: const ValueKey('git-split-confirm'),
           onPressed: _valid ? _confirm : null,
-          label: gitTr('split_confirm', args: {'count': '$count'}),
+          label: gitTr('split_confirm', count: count),
           variant: GhButtonVariant.primary,
           paddingX: 4,
         ),

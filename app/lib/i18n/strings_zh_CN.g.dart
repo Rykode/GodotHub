@@ -68,6 +68,7 @@ class _Translations$changelog$zh_CN extends Translations$changelog$en_US {
 	@override String get fixed => '修复';
 	@override String get improved => '改进';
 	@override String get changelog_load_failed => '无法加载更新日志。';
+	@override String get migration_title => 'Moved to Flutter';
 }
 
 // Path: common
@@ -199,6 +200,7 @@ class _Translations$common$zh_CN extends Translations$common$en_US {
 	@override String get play_project => '运行';
 	@override String get play_project_tooltip => '直接运行游戏，不打开编辑器';
 	@override String get no_version_selected => '未选择版本';
+	@override String get version_not_installed => 'Godot {{version}} is not installed';
 	@override String get open_with_console => '打开并显示控制台';
 	@override String get open_folder => '打开文件夹';
 	@override String get open_in_ide => '在 IDE 中打开';
@@ -438,6 +440,11 @@ class _Translations$common$zh_CN extends Translations$common$en_US {
 	@override String get asset_prev_page => '上一页';
 	@override String get asset_next_page => '下一页';
 	@override String get asset_page_x_of_y => '第 {{page}} 页，共 {{total}} 页';
+	@override String get asset_support_official => 'Official';
+	@override String get asset_support_featured => 'Featured';
+	@override String get asset_support_community => 'Community';
+	@override String get asset_support_testing => 'Testing';
+	@override String get asset_install_busy => 'Another install is still running';
 	@override String template_your_templates({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(count,
 		other: '模板',
 	);
@@ -1107,6 +1114,108 @@ class _Translations$common$zh_CN extends Translations$common$en_US {
 	@override String get asset_store_license_za => '许可证（Z 到 A）';
 	@override String get templates_asset_library_btn => '资源库';
 	@override String get kanban_resize_columns => '拖动以调整列宽';
+	@override String get tray_show => 'Show GOLEM';
+	@override String get tray_recent => 'Open Recent';
+	@override String get tray_no_recent => 'No recent projects';
+	@override String get tray_quit => 'Quit';
+	@override String get sidebar_menu_title => 'The Menu';
+	@override String get dismiss_survey => 'Dismiss survey';
+	@override String get dismiss_announcement => 'Dismiss GOLEM announcement';
+	@override String get color_picker_saturation_value => 'Saturation and brightness';
+	@override String get color_picker_hue => 'Hue';
+	@override String get color_hex_label => 'Color {{hex}}';
+	@override String get workspace_icon_briefcase => 'briefcase';
+	@override String get workspace_icon_house => 'house';
+	@override String get workspace_icon_user => 'user';
+	@override String get workspace_icon_code => 'code';
+	@override String get workspace_icon_gamepad => 'gamepad';
+	@override String get workspace_icon_palette => 'palette';
+	@override String get workspace_icon_graduation_cap => 'graduation cap';
+	@override String get workspace_icon_rocket => 'rocket';
+	@override String get workspace_icon_flask => 'flask';
+	@override String get workspace_icon_heart => 'heart';
+	@override String get workspace_icon_dumbbell => 'dumbbell';
+	@override String get workspace_icon_book => 'book';
+	@override String get workspace_icon_star => 'star';
+	@override String get workspace_icon_bell => 'bell';
+	@override String get workspace_icon_pin => 'pin';
+	@override String get workspace_icon_lock => 'lock';
+	@override String get workspace_icon_eye => 'eye';
+	@override String get workspace_icon_key => 'key';
+	@override String get workspace_icon_shield => 'shield';
+	@override String get workspace_icon_flag => 'flag';
+	@override String get workspace_icon_lightbulb => 'lightbulb';
+	@override String get workspace_icon_gift => 'gift';
+	@override String get workspace_icon_calendar => 'calendar';
+	@override String get workspace_icon_chart_bar => 'chart bar';
+	@override String get workspace_icon_wallet => 'wallet';
+	@override String get workspace_icon_cart => 'cart';
+	@override String get workspace_icon_store => 'store';
+	@override String get workspace_icon_target => 'target';
+	@override String get workspace_icon_trophy => 'trophy';
+	@override String get workspace_icon_medal => 'medal';
+	@override String get workspace_icon_crown => 'crown';
+	@override String get workspace_icon_book_open => 'book open';
+	@override String get workspace_icon_pencil => 'pencil';
+	@override String get workspace_icon_clock => 'clock';
+	@override String get workspace_icon_stopwatch => 'stopwatch';
+	@override String get workspace_icon_terminal => 'terminal';
+	@override String get workspace_icon_git_branch => 'git branch';
+	@override String get workspace_icon_bug => 'bug';
+	@override String get workspace_icon_gear => 'gear';
+	@override String get workspace_icon_monitor => 'monitor';
+	@override String get workspace_icon_hard_drive => 'hard drive';
+	@override String get workspace_icon_laptop => 'laptop';
+	@override String get workspace_icon_phone => 'phone';
+	@override String get workspace_icon_chip => 'chip';
+	@override String get workspace_icon_database => 'database';
+	@override String get workspace_icon_server => 'server';
+	@override String get workspace_icon_cloud => 'cloud';
+	@override String get workspace_icon_globe => 'globe';
+	@override String get workspace_icon_robot => 'robot';
+	@override String get workspace_icon_puzzle => 'puzzle';
+	@override String get workspace_icon_cube => 'cube';
+	@override String get workspace_icon_plug => 'plug';
+	@override String get workspace_icon_wrench => 'wrench';
+	@override String get workspace_icon_hammer => 'hammer';
+	@override String get workspace_icon_camera => 'camera';
+	@override String get workspace_icon_music => 'music';
+	@override String get workspace_icon_film => 'film';
+	@override String get workspace_icon_paintbrush => 'paintbrush';
+	@override String get workspace_icon_mic => 'mic';
+	@override String get workspace_icon_headphones => 'headphones';
+	@override String get workspace_icon_image => 'image';
+	@override String get workspace_icon_scissors => 'scissors';
+	@override String get workspace_icon_wand => 'wand';
+	@override String get workspace_icon_leaf => 'leaf';
+	@override String get workspace_icon_tree => 'tree';
+	@override String get workspace_icon_mountain => 'mountain';
+	@override String get workspace_icon_paw => 'paw';
+	@override String get workspace_icon_fish => 'fish';
+	@override String get workspace_icon_flower => 'flower';
+	@override String get workspace_icon_snowflake => 'snowflake';
+	@override String get workspace_icon_droplet => 'droplet';
+	@override String get workspace_icon_bolt => 'bolt';
+	@override String get workspace_icon_flame => 'flame';
+	@override String get workspace_icon_sun => 'sun';
+	@override String get workspace_icon_moon => 'moon';
+	@override String get workspace_icon_plane => 'plane';
+	@override String get workspace_icon_ship => 'ship';
+	@override String get workspace_icon_car => 'car';
+	@override String get workspace_icon_bike => 'bike';
+	@override String get workspace_icon_map_pin => 'map pin';
+	@override String get workspace_icon_compass => 'compass';
+	@override String get workspace_icon_anchor => 'anchor';
+	@override String get workspace_icon_tent => 'tent';
+	@override String get workspace_icon_umbrella => 'umbrella';
+	@override String get workspace_icon_coffee => 'coffee';
+	@override String get workspace_icon_pizza => 'pizza';
+	@override String get workspace_icon_dice => 'dice';
+	@override String get workspace_icon_ghost => 'ghost';
+	@override String get workspace_icon_skull => 'skull';
+	@override String get workspace_icon_sword => 'sword';
+	@override String get workspace_icon_bomb => 'bomb';
+	@override String get workspace_icon_magnet => 'magnet';
 }
 
 // Path: dashboard
@@ -1210,6 +1319,14 @@ class _Translations$dashboard$zh_CN extends Translations$dashboard$en_US {
 	@override String get dashboard_range_yearly => '年';
 	@override String get dashboard_activity_tracked => '已记录';
 	@override String get dashboard_activity_peak => '峰值';
+	@override String get unit_kb => 'KB';
+	@override String get unit_mb => 'MB';
+	@override String get unit_gb => 'GB';
+	@override String get unit_h => 'h';
+	@override String get unit_m => 'm';
+	@override String get unit_s => 's';
+	@override String get time_am => 'AM';
+	@override String get time_pm => 'PM';
 }
 
 // Path: git
@@ -1505,14 +1622,26 @@ class _Translations$git$zh_CN extends Translations$git$en_US {
 	@override String get split_include => '包含此提交';
 	@override String get split_message => '提交信息';
 	@override String get split_merge_up => '并入上一个';
-	@override String get split_files => '{{count}} 个文件';
+	@override String split_files({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(count,
+		other: '${count} 个文件',
+	);
 	@override String get split_more => '还有 {{count}} 个';
-	@override String get split_confirm => '创建 {{count}} 个提交';
-	@override String get split_done => '已创建 {{count}} 个提交。';
-	@override String get split_left_unstaged => '{{count}} 个部分暂存的文件保持未暂存。它们的更改仍在你的工作区中。';
-	@override String get split_stopped => '在 "{{message}}" 处停止：{{error}} 目前已创建 {{count}} 个提交：{{landed}}。其余内容仍在你的工作区中。';
+	@override String split_confirm({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(count,
+		other: '创建 ${count} 个提交',
+	);
+	@override String split_done({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(count,
+		other: '已创建 ${count} 个提交。',
+	);
+	@override String split_left_unstaged({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(count,
+		other: '${count} 个部分暂存的文件保持未暂存。它们的更改仍在你的工作区中。',
+	);
+	@override String split_stopped({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(count,
+		other: '在 "{{message}}" 处停止：{{error}} 目前已创建 ${count} 个提交：{{landed}}。其余内容仍在你的工作区中。',
+	);
 	@override String get split_stopped_none => '在 "{{message}}" 处停止：{{error}} 未创建任何提交，你的更改保持不变。';
-	@override String get split_skipped_empty => '{{count}} 个组没有可提交的实际内容（通常只是换行符差异），已跳过。';
+	@override String split_skipped_empty({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(count,
+		other: '${count} 个组没有可提交的实际内容（通常只是换行符差异），已跳过。',
+	);
 	@override String get pr_state_open => '开启';
 	@override String get pr_state_draft => '草稿';
 	@override String get pr_state_merged => '已合并';
@@ -1661,6 +1790,29 @@ class _Translations$git$zh_CN extends Translations$git$en_US {
 	@override String get precommit_context_changed => '检查运行期间项目或分支发生了变化，因此未提交任何内容。';
 	@override String get rebase_stash_conflict => '变基已完成，但恢复贮藏的更改时在 {{count}} 个文件中发生冲突。你的贮藏仍然保留。请修复这些文件中的冲突标记，或再次运行 stash pop。';
 	@override String get asset_too_many_pixels => '{{width}} x {{height}} 像素，{{size}}。太大，无法在此预览。';
+	@override String get pushing => 'Pushing…';
+	@override String get pulling => 'Pulling…';
+	@override String get no_current_branch => 'There is no current branch.';
+	@override String get no_remote_configured => 'No git remote is configured for this project';
+	@override String get worktree_open_editor => 'Open in Godot';
+	@override String get history_capped => 'Showing the latest {{count}} commits';
+	@override String get delete_branch_title => 'Delete {{branch}}?';
+	@override String get delete_branch_desc => 'The branch is removed from this repository. Commits that exist only on this branch can be lost.';
+	@override String get drop_stash_title => 'Drop {{stash}}?';
+	@override String get drop_stash_desc => 'The stashed changes are deleted and cannot be brought back.';
+	@override String get discard_all_confirm_title => 'Discard all changes?';
+	@override String get discard_all_confirm_desc => 'Your uncommitted changes are put in a stash first, so you can bring them back from the Branches tab.';
+	@override String get sync_no_remote => 'Add a remote to sync this repository.';
+	@override String get sync_detached => 'Sync needs a branch, but HEAD is detached.';
+	@override String get group_action_filtered => 'Clear the filter to stage or unstage everything';
+	@override String get commit_nothing => 'There are no changes to commit';
+	@override String get merge_resolved_hint => 'All conflicts are resolved. Commit to finish the merge.';
+	@override String get markers_left_title => 'Conflict markers are still in the file';
+	@override String get markers_left_desc => '{{file}} still has conflict markers (<<<<<<< or >>>>>>>). Mark it as resolved anyway?';
+	@override String get markers_left_confirm => 'Mark as resolved';
+	@override String get operation_busy => 'Another git operation is still running. Try again in a moment.';
+	@override String get snapshot_rollback_dirty_kept => 'The changes that were not committed at the time could not be put back. They are still saved as snapshot {{id}}.';
+	@override String get snapshot_rollback_moved => 'The branch has moved since the snapshot, so the restored files show as changes against it. Review them before committing.';
 }
 
 // Path: nav
@@ -1910,6 +2062,9 @@ class _Translations$settings$zh_CN extends Translations$settings$en_US {
 	@override String get confirm_version_uninstall => '卸载 Godot 版本';
 	@override String get confirm_export_templates_remove => '移除导出模板';
 	@override String get confirm_export_templates_orphan_delete => '删除遗留的导出模板';
+	@override String get confirm_git_branch_delete => 'Delete a Git branch';
+	@override String get confirm_git_stash_drop => 'Drop a Git stash';
+	@override String get confirm_git_discard_all => 'Discard all changes';
 	@override String get animation_intensity_label => '动画强度';
 	@override String get animation_full => '完整';
 	@override String get animation_subtle => '柔和';
@@ -2119,6 +2274,25 @@ class _Translations$settings$zh_CN extends Translations$settings$en_US {
 	@override String get git_feat_scene_merge_info => '帮助你逐个节点解决场景文件中的合并冲突，而不是手动编辑冲突标记。';
 	@override String get git_feat_asset_preview_info => '以更改前后的预览形式显示图像、音频和其他二进制文件，并在提交时对大文件发出警告。';
 	@override String get git_accounts_title => '账户';
+	@override String get launch_error_download => 'Download';
+	@override String get tag_no_comma => 'Tags cannot contain commas.';
+	@override String get data_import_confirm_title => 'Replace current data?';
+	@override String get data_import_settings_confirm => 'Importing replaces your current settings with the ones in this file.';
+	@override String get data_import_workspace_confirm => 'Restoring replaces this workspace\'s settings, projects and categories with the backup.';
+	@override String get data_import_app_confirm => 'Restoring replaces all settings, workspaces, projects and categories with the backup. Workspaces that are not in the backup are removed.';
+	@override String get importing => 'Importing…';
+	@override String get git_disconnect_confirm_title => 'Disconnect this account?';
+	@override String get git_disconnect_confirm_desc => 'You will need to sign in again before you can push or pull with it.';
+	@override String get git_pat_remove_confirm_title => 'Remove this token?';
+	@override String get git_pat_remove_confirm_desc => 'The saved token for {{host}} is deleted from this device.';
+	@override String get os_decorations_relaunch_failed => 'The app could not restart, so the window style was left unchanged.';
+	@override String get app_data_deleted_restart_failed => 'App data was deleted, but the app could not restart. Close and reopen it to finish.';
+	@override String get saved_to_path => 'Saved to {{path}}';
+	@override String get create_remote_failed_title => 'Could not create the remote repository';
+	@override String get alias_name_reserved => '"{{name}}" is reserved for the GOLEM command line tool.';
+	@override String get alias_name_invalid => 'Use a name without spaces or any of \ / : * ? " < > |.';
+	@override String get alias_name_exists => 'An alias named "{{name}}" already exists.';
+	@override String get survey_thanks => 'Thanks for your feedback!';
 }
 
 // Path: todos
@@ -2435,6 +2609,8 @@ class _Translations$versions$zh_CN extends Translations$versions$en_US {
 	@override String get view_release_page => '查看发布页面';
 	@override String get update_available_tag => '{{tag}} 已发布';
 	@override String get templates_none_hint => '请安装导出模板，以便使用此版本导出项目。';
+	@override String get label_colon => '{{label}}:';
+	@override String get label_value => '{{label}}: {{value}}';
 }
 
 // Path: common.project_doctor
@@ -2742,6 +2918,7 @@ extension on TranslationsZhCn {
 			'changelog.fixed' => '修复',
 			'changelog.improved' => '改进',
 			'changelog.changelog_load_failed' => '无法加载更新日志。',
+			'changelog.migration_title' => 'Moved to Flutter',
 			'common.new_project' => '新建项目',
 			'common.import_project' => '导入项目',
 			'common.search' => '搜索',
@@ -2862,6 +3039,7 @@ extension on TranslationsZhCn {
 			'common.play_project' => '运行',
 			'common.play_project_tooltip' => '直接运行游戏，不打开编辑器',
 			'common.no_version_selected' => '未选择版本',
+			'common.version_not_installed' => 'Godot {{version}} is not installed',
 			'common.open_with_console' => '打开并显示控制台',
 			'common.open_folder' => '打开文件夹',
 			'common.open_in_ide' => '在 IDE 中打开',
@@ -3095,6 +3273,11 @@ extension on TranslationsZhCn {
 			'common.asset_prev_page' => '上一页',
 			'common.asset_next_page' => '下一页',
 			'common.asset_page_x_of_y' => '第 {{page}} 页，共 {{total}} 页',
+			'common.asset_support_official' => 'Official',
+			'common.asset_support_featured' => 'Featured',
+			'common.asset_support_community' => 'Community',
+			'common.asset_support_testing' => 'Testing',
+			'common.asset_install_busy' => 'Another install is still running',
 			'common.template_your_templates' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(count, other: '模板', ), 
 			'common.template_your_templates_one' => '模板',
 			'common.template_your_templates_other' => '模板',
@@ -3236,6 +3419,8 @@ extension on TranslationsZhCn {
 			'common.check_updates_rate_limited' => '已达到 GitHub 速率限制',
 			'common.check_updates_token_rejected' => 'GitHub 令牌被拒绝',
 			'common.check_updates_rate_limited_hint' => 'GitHub 每小时仅允许 60 次匿名请求，并且与同一网络下的所有人共享。在设置中添加个人访问令牌可将上限提高到每小时 5000 次，该令牌同样用于获取 Godot 版本列表。',
+			_ => null,
+		} ?? switch (path) {
 			'common.check_updates_rate_limited_token_hint' => '已保存的 GitHub 令牌被拒绝，可能已过期或被吊销。请在设置中测试该令牌，必要时请更换。',
 			'common.check_updates_add_token' => '添加 GitHub 令牌',
 			'common.check_updates_open_token_settings' => '打开令牌设置',
@@ -3243,8 +3428,6 @@ extension on TranslationsZhCn {
 			'common.check_updates_portable_desc' => '便携式安装无法自动更新。请从 GitHub 下载最新版本并替换现有文件。',
 			'common.check_updates_download_from_github' => '从 GitHub 下载',
 			'common.check_updates_details' => '更新详情',
-			_ => null,
-		} ?? switch (path) {
 			'common.check_updates_log' => '日志',
 			'common.check_updates_released' => '已发布',
 			'common.check_updates_source' => '源代码',
@@ -3750,6 +3933,8 @@ extension on TranslationsZhCn {
 			'common.vault_add_btn' => '添加到项目',
 			'common.vault_add_title' => '从储藏库添加',
 			'common.vault_target_project_label' => '目标项目',
+			_ => null,
+		} ?? switch (path) {
 			'common.vault_target_projects_label' => '目标项目',
 			'common.vault_adding' => '正在添加…',
 			'common.vault_overwrite_btn' => '覆盖文件',
@@ -3757,8 +3942,6 @@ extension on TranslationsZhCn {
 			'common.vault_conflict_desc_one' => '项目中已存在 {{count}} 个文件。是否覆盖？',
 			'common.vault_conflict_desc_other' => '项目中已存在 {{count}} 个文件。是否覆盖？',
 			'common.vault_conflict_summary_desc' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(count, other: '所选项目中已存在 ${count} 个文件。是否覆盖？', ), 
-			_ => null,
-		} ?? switch (path) {
 			'common.vault_conflict_summary_desc_one' => '所选项目中已存在 {{count}} 个文件。是否覆盖？',
 			'common.vault_conflict_summary_desc_other' => '所选项目中已存在 {{count}} 个文件。是否覆盖？',
 			'common.vault_added_toast' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(count, other: '已添加 ${count} 个文件', ), 
@@ -3976,6 +4159,108 @@ extension on TranslationsZhCn {
 			'common.asset_store_license_za' => '许可证（Z 到 A）',
 			'common.templates_asset_library_btn' => '资源库',
 			'common.kanban_resize_columns' => '拖动以调整列宽',
+			'common.tray_show' => 'Show GOLEM',
+			'common.tray_recent' => 'Open Recent',
+			'common.tray_no_recent' => 'No recent projects',
+			'common.tray_quit' => 'Quit',
+			'common.sidebar_menu_title' => 'The Menu',
+			'common.dismiss_survey' => 'Dismiss survey',
+			'common.dismiss_announcement' => 'Dismiss GOLEM announcement',
+			'common.color_picker_saturation_value' => 'Saturation and brightness',
+			'common.color_picker_hue' => 'Hue',
+			'common.color_hex_label' => 'Color {{hex}}',
+			'common.workspace_icon_briefcase' => 'briefcase',
+			'common.workspace_icon_house' => 'house',
+			'common.workspace_icon_user' => 'user',
+			'common.workspace_icon_code' => 'code',
+			'common.workspace_icon_gamepad' => 'gamepad',
+			'common.workspace_icon_palette' => 'palette',
+			'common.workspace_icon_graduation_cap' => 'graduation cap',
+			'common.workspace_icon_rocket' => 'rocket',
+			'common.workspace_icon_flask' => 'flask',
+			'common.workspace_icon_heart' => 'heart',
+			'common.workspace_icon_dumbbell' => 'dumbbell',
+			'common.workspace_icon_book' => 'book',
+			'common.workspace_icon_star' => 'star',
+			'common.workspace_icon_bell' => 'bell',
+			'common.workspace_icon_pin' => 'pin',
+			'common.workspace_icon_lock' => 'lock',
+			'common.workspace_icon_eye' => 'eye',
+			'common.workspace_icon_key' => 'key',
+			'common.workspace_icon_shield' => 'shield',
+			'common.workspace_icon_flag' => 'flag',
+			'common.workspace_icon_lightbulb' => 'lightbulb',
+			'common.workspace_icon_gift' => 'gift',
+			'common.workspace_icon_calendar' => 'calendar',
+			'common.workspace_icon_chart_bar' => 'chart bar',
+			'common.workspace_icon_wallet' => 'wallet',
+			'common.workspace_icon_cart' => 'cart',
+			'common.workspace_icon_store' => 'store',
+			'common.workspace_icon_target' => 'target',
+			'common.workspace_icon_trophy' => 'trophy',
+			'common.workspace_icon_medal' => 'medal',
+			'common.workspace_icon_crown' => 'crown',
+			'common.workspace_icon_book_open' => 'book open',
+			'common.workspace_icon_pencil' => 'pencil',
+			'common.workspace_icon_clock' => 'clock',
+			'common.workspace_icon_stopwatch' => 'stopwatch',
+			'common.workspace_icon_terminal' => 'terminal',
+			'common.workspace_icon_git_branch' => 'git branch',
+			'common.workspace_icon_bug' => 'bug',
+			'common.workspace_icon_gear' => 'gear',
+			'common.workspace_icon_monitor' => 'monitor',
+			'common.workspace_icon_hard_drive' => 'hard drive',
+			'common.workspace_icon_laptop' => 'laptop',
+			'common.workspace_icon_phone' => 'phone',
+			'common.workspace_icon_chip' => 'chip',
+			'common.workspace_icon_database' => 'database',
+			'common.workspace_icon_server' => 'server',
+			'common.workspace_icon_cloud' => 'cloud',
+			'common.workspace_icon_globe' => 'globe',
+			'common.workspace_icon_robot' => 'robot',
+			'common.workspace_icon_puzzle' => 'puzzle',
+			'common.workspace_icon_cube' => 'cube',
+			'common.workspace_icon_plug' => 'plug',
+			'common.workspace_icon_wrench' => 'wrench',
+			'common.workspace_icon_hammer' => 'hammer',
+			'common.workspace_icon_camera' => 'camera',
+			'common.workspace_icon_music' => 'music',
+			'common.workspace_icon_film' => 'film',
+			'common.workspace_icon_paintbrush' => 'paintbrush',
+			'common.workspace_icon_mic' => 'mic',
+			'common.workspace_icon_headphones' => 'headphones',
+			'common.workspace_icon_image' => 'image',
+			'common.workspace_icon_scissors' => 'scissors',
+			'common.workspace_icon_wand' => 'wand',
+			'common.workspace_icon_leaf' => 'leaf',
+			'common.workspace_icon_tree' => 'tree',
+			'common.workspace_icon_mountain' => 'mountain',
+			'common.workspace_icon_paw' => 'paw',
+			'common.workspace_icon_fish' => 'fish',
+			'common.workspace_icon_flower' => 'flower',
+			'common.workspace_icon_snowflake' => 'snowflake',
+			'common.workspace_icon_droplet' => 'droplet',
+			'common.workspace_icon_bolt' => 'bolt',
+			'common.workspace_icon_flame' => 'flame',
+			'common.workspace_icon_sun' => 'sun',
+			'common.workspace_icon_moon' => 'moon',
+			'common.workspace_icon_plane' => 'plane',
+			'common.workspace_icon_ship' => 'ship',
+			'common.workspace_icon_car' => 'car',
+			'common.workspace_icon_bike' => 'bike',
+			'common.workspace_icon_map_pin' => 'map pin',
+			'common.workspace_icon_compass' => 'compass',
+			'common.workspace_icon_anchor' => 'anchor',
+			'common.workspace_icon_tent' => 'tent',
+			'common.workspace_icon_umbrella' => 'umbrella',
+			'common.workspace_icon_coffee' => 'coffee',
+			'common.workspace_icon_pizza' => 'pizza',
+			'common.workspace_icon_dice' => 'dice',
+			'common.workspace_icon_ghost' => 'ghost',
+			'common.workspace_icon_skull' => 'skull',
+			'common.workspace_icon_sword' => 'sword',
+			'common.workspace_icon_bomb' => 'bomb',
+			'common.workspace_icon_magnet' => 'magnet',
 			'dashboard.greeting_morning' => '早上好',
 			'dashboard.greeting_afternoon' => '下午好',
 			'dashboard.greeting_evening' => '晚上好',
@@ -4068,6 +4353,14 @@ extension on TranslationsZhCn {
 			'dashboard.dashboard_range_yearly' => '年',
 			'dashboard.dashboard_activity_tracked' => '已记录',
 			'dashboard.dashboard_activity_peak' => '峰值',
+			'dashboard.unit_kb' => 'KB',
+			'dashboard.unit_mb' => 'MB',
+			'dashboard.unit_gb' => 'GB',
+			'dashboard.unit_h' => 'h',
+			'dashboard.unit_m' => 'm',
+			'dashboard.unit_s' => 's',
+			'dashboard.time_am' => 'AM',
+			'dashboard.time_pm' => 'PM',
 			'git.remove' => '移除',
 			'git.changes_title' => '更改',
 			'git.branches_title' => '分支',
@@ -4154,6 +4447,8 @@ extension on TranslationsZhCn {
 			'git.worktree_branch_placeholder' => '分支名称 (可选)',
 			'git.worktree_created_ok' => '工作树已创建。',
 			'git.worktree_dirty' => '未提交的更改',
+			_ => null,
+		} ?? switch (path) {
 			'git.remove_worktree' => '删除工作树',
 			'git.remove_worktree_confirm_desc' => '移除 {{path}} 的工作树？其目录将被删除，分支和提交将保留。',
 			'git.worktree_removed_ok' => '工作树已删除。',
@@ -4271,8 +4566,6 @@ extension on TranslationsZhCn {
 			'git.commit_reset_soft' => '重置到此（软重置）',
 			'git.commit_reset_mixed' => '重置到此（混合重置）',
 			'git.commit_reset_hard' => '重置到此（硬重置）',
-			_ => null,
-		} ?? switch (path) {
 			'git.commit_copy_hash' => '复制哈希',
 			'git.hash_copied' => '哈希已复制。',
 			'git.reverted_ok' => '提交已还原。',
@@ -4356,14 +4649,14 @@ extension on TranslationsZhCn {
 			'git.split_include' => '包含此提交',
 			'git.split_message' => '提交信息',
 			'git.split_merge_up' => '并入上一个',
-			'git.split_files' => '{{count}} 个文件',
+			'git.split_files' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(count, other: '${count} 个文件', ), 
 			'git.split_more' => '还有 {{count}} 个',
-			'git.split_confirm' => '创建 {{count}} 个提交',
-			'git.split_done' => '已创建 {{count}} 个提交。',
-			'git.split_left_unstaged' => '{{count}} 个部分暂存的文件保持未暂存。它们的更改仍在你的工作区中。',
-			'git.split_stopped' => '在 "{{message}}" 处停止：{{error}} 目前已创建 {{count}} 个提交：{{landed}}。其余内容仍在你的工作区中。',
+			'git.split_confirm' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(count, other: '创建 ${count} 个提交', ), 
+			'git.split_done' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(count, other: '已创建 ${count} 个提交。', ), 
+			'git.split_left_unstaged' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(count, other: '${count} 个部分暂存的文件保持未暂存。它们的更改仍在你的工作区中。', ), 
+			'git.split_stopped' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(count, other: '在 "{{message}}" 处停止：{{error}} 目前已创建 ${count} 个提交：{{landed}}。其余内容仍在你的工作区中。', ), 
 			'git.split_stopped_none' => '在 "{{message}}" 处停止：{{error}} 未创建任何提交，你的更改保持不变。',
-			'git.split_skipped_empty' => '{{count}} 个组没有可提交的实际内容（通常只是换行符差异），已跳过。',
+			'git.split_skipped_empty' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(count, other: '${count} 个组没有可提交的实际内容（通常只是换行符差异），已跳过。', ), 
 			'git.pr_state_open' => '开启',
 			'git.pr_state_draft' => '草稿',
 			'git.pr_state_merged' => '已合并',
@@ -4512,6 +4805,29 @@ extension on TranslationsZhCn {
 			'git.precommit_context_changed' => '检查运行期间项目或分支发生了变化，因此未提交任何内容。',
 			'git.rebase_stash_conflict' => '变基已完成，但恢复贮藏的更改时在 {{count}} 个文件中发生冲突。你的贮藏仍然保留。请修复这些文件中的冲突标记，或再次运行 stash pop。',
 			'git.asset_too_many_pixels' => '{{width}} x {{height}} 像素，{{size}}。太大，无法在此预览。',
+			'git.pushing' => 'Pushing…',
+			'git.pulling' => 'Pulling…',
+			'git.no_current_branch' => 'There is no current branch.',
+			'git.no_remote_configured' => 'No git remote is configured for this project',
+			'git.worktree_open_editor' => 'Open in Godot',
+			'git.history_capped' => 'Showing the latest {{count}} commits',
+			'git.delete_branch_title' => 'Delete {{branch}}?',
+			'git.delete_branch_desc' => 'The branch is removed from this repository. Commits that exist only on this branch can be lost.',
+			'git.drop_stash_title' => 'Drop {{stash}}?',
+			'git.drop_stash_desc' => 'The stashed changes are deleted and cannot be brought back.',
+			'git.discard_all_confirm_title' => 'Discard all changes?',
+			'git.discard_all_confirm_desc' => 'Your uncommitted changes are put in a stash first, so you can bring them back from the Branches tab.',
+			'git.sync_no_remote' => 'Add a remote to sync this repository.',
+			'git.sync_detached' => 'Sync needs a branch, but HEAD is detached.',
+			'git.group_action_filtered' => 'Clear the filter to stage or unstage everything',
+			'git.commit_nothing' => 'There are no changes to commit',
+			'git.merge_resolved_hint' => 'All conflicts are resolved. Commit to finish the merge.',
+			'git.markers_left_title' => 'Conflict markers are still in the file',
+			'git.markers_left_desc' => '{{file}} still has conflict markers (<<<<<<< or >>>>>>>). Mark it as resolved anyway?',
+			'git.markers_left_confirm' => 'Mark as resolved',
+			'git.operation_busy' => 'Another git operation is still running. Try again in a moment.',
+			'git.snapshot_rollback_dirty_kept' => 'The changes that were not committed at the time could not be put back. They are still saved as snapshot {{id}}.',
+			'git.snapshot_rollback_moved' => 'The branch has moved since the snapshot, so the restored files show as changes against it. Review them before committing.',
 			'nav.dashboard' => '仪表盘',
 			'nav.projects' => '项目',
 			'nav.projects_count' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(count, other: '项目', ), 
@@ -4645,6 +4961,8 @@ extension on TranslationsZhCn {
 			'settings.naming_convention_label' => '目录命名规范',
 			'settings.naming_keep' => '按输入保留（My Game）',
 			'settings.naming_kebab' => '短横线命名（my-game）',
+			_ => null,
+		} ?? switch (path) {
 			'settings.naming_snake' => '下划线命名（my_game）',
 			'settings.naming_camel' => '驼峰命名（myGame）',
 			'settings.naming_pascal' => '帕斯卡命名（MyGame）',
@@ -4726,6 +5044,9 @@ extension on TranslationsZhCn {
 			'settings.confirm_version_uninstall' => '卸载 Godot 版本',
 			'settings.confirm_export_templates_remove' => '移除导出模板',
 			'settings.confirm_export_templates_orphan_delete' => '删除遗留的导出模板',
+			'settings.confirm_git_branch_delete' => 'Delete a Git branch',
+			'settings.confirm_git_stash_drop' => 'Drop a Git stash',
+			'settings.confirm_git_discard_all' => 'Discard all changes',
 			'settings.animation_intensity_label' => '动画强度',
 			'settings.animation_full' => '完整',
 			'settings.animation_subtle' => '柔和',
@@ -4785,8 +5106,6 @@ extension on TranslationsZhCn {
 			'settings.restore_modal_todos_other' => '包含 {{count}} 个待办事项',
 			'settings.restore_modal_project_scan_dirs' => '将恢复 {{count}} 个项目扫描文件夹',
 			'settings.restore_modal_version_scan_dirs' => '将恢复 {{count}} 个 Godot 版本文件夹',
-			_ => null,
-		} ?? switch (path) {
 			'settings.restore_modal_workspace_list' => '工作区',
 			'settings.restore_modal_warning' => '这将覆盖你当前的设置和工作区数据。你需要重启应用才能使更改生效。',
 			'settings.restore_modal_apply_btn' => '应用并重启',
@@ -4923,6 +5242,25 @@ extension on TranslationsZhCn {
 			'settings.git_feat_scene_merge_info' => '帮助你逐个节点解决场景文件中的合并冲突，而不是手动编辑冲突标记。',
 			'settings.git_feat_asset_preview_info' => '以更改前后的预览形式显示图像、音频和其他二进制文件，并在提交时对大文件发出警告。',
 			'settings.git_accounts_title' => '账户',
+			'settings.launch_error_download' => 'Download',
+			'settings.tag_no_comma' => 'Tags cannot contain commas.',
+			'settings.data_import_confirm_title' => 'Replace current data?',
+			'settings.data_import_settings_confirm' => 'Importing replaces your current settings with the ones in this file.',
+			'settings.data_import_workspace_confirm' => 'Restoring replaces this workspace\'s settings, projects and categories with the backup.',
+			'settings.data_import_app_confirm' => 'Restoring replaces all settings, workspaces, projects and categories with the backup. Workspaces that are not in the backup are removed.',
+			'settings.importing' => 'Importing…',
+			'settings.git_disconnect_confirm_title' => 'Disconnect this account?',
+			'settings.git_disconnect_confirm_desc' => 'You will need to sign in again before you can push or pull with it.',
+			'settings.git_pat_remove_confirm_title' => 'Remove this token?',
+			'settings.git_pat_remove_confirm_desc' => 'The saved token for {{host}} is deleted from this device.',
+			'settings.os_decorations_relaunch_failed' => 'The app could not restart, so the window style was left unchanged.',
+			'settings.app_data_deleted_restart_failed' => 'App data was deleted, but the app could not restart. Close and reopen it to finish.',
+			'settings.saved_to_path' => 'Saved to {{path}}',
+			'settings.create_remote_failed_title' => 'Could not create the remote repository',
+			'settings.alias_name_reserved' => '"{{name}}" is reserved for the GOLEM command line tool.',
+			'settings.alias_name_invalid' => 'Use a name without spaces or any of \ / : * ? " < > |.',
+			'settings.alias_name_exists' => 'An alias named "{{name}}" already exists.',
+			'settings.survey_thanks' => 'Thanks for your feedback!',
 			'todos.next_steps' => '事项列表',
 			'todos.saving_tasks' => '正在保存事项',
 			'todos.pending_count' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(count, other: '${count} 个待处理', ), 
@@ -5137,6 +5475,8 @@ extension on TranslationsZhCn {
 			'versions.export_templates_orphan_delete_desc' => '"{{folder}}" 将从磁盘中删除。',
 			'versions.export_templates_orphan_deleted' => '已删除模板文件夹',
 			'versions.export_templates_choose' => '选择导出模板',
+			_ => null,
+		} ?? switch (path) {
 			'versions.export_templates_selected' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(count, other: '${count} 个模板已选择', ), 
 			'versions.export_templates_selected_one' => '1 个模板已选择',
 			'versions.export_templates_selected_other' => '{{count}} 个模板已选择',
@@ -5191,6 +5531,8 @@ extension on TranslationsZhCn {
 			'versions.view_release_page' => '查看发布页面',
 			'versions.update_available_tag' => '{{tag}} 已发布',
 			'versions.templates_none_hint' => '请安装导出模板，以便使用此版本导出项目。',
+			'versions.label_colon' => '{{label}}:',
+			'versions.label_value' => '{{label}}: {{value}}',
 			_ => null,
 		};
 	}

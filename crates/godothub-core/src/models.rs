@@ -217,7 +217,7 @@ pub struct AppSettings {
     pub template_scan_dir: Option<String>,
     #[serde(default)]
     pub discord_app_id: Option<String>,
-    #[serde(default)]
+    #[serde(default = "default_true")]
     pub discord_rpc_enabled: bool,
     #[serde(default = "default_true")]
     pub discord_rpc_show_projects: bool,

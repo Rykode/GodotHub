@@ -114,6 +114,12 @@ pub(crate) fn read_todos_from(dir: &Path) -> TodosByProject {
 }
 
 pub(crate) fn write_todos_to(dir: &Path, todos: &TodosByProject) -> Result<(), String> {
+    // A restore may replace a damaged file; keep its bytes aside first instead of refusing.
+    if persist::load_json::<ProjectTodosStore>(&todos_path(dir)).status == LoadStatus::Corrupt {
+        persist::quarantine_if_unparseable(&todos_path(dir));
+        let store = ProjectTodosStore { schema_version: 1, projects: todos.clone(), counters: BTreeMap::new() };
+        return persist::write_json_with_backup(&todos_path(dir), &store).map_err(|e| e.to_string());
+    }
     persist::update_json::<ProjectTodosStore, _>(&todos_path(dir), |store| {
         store.projects = todos.clone()
     })

@@ -218,17 +218,33 @@ pub(crate) fn decode(name: &str, json: &str) -> AppEvent {
 
 static SINKS: Mutex<Vec<StreamSink<AppEvent>>> = Mutex::new(Vec::new());
 
+/// Events raised before the app subscribed (the core starts first), replayed to the first listener.
+static BACKLOG: Mutex<Option<std::collections::VecDeque<AppEvent>>> = Mutex::new(Some(std::collections::VecDeque::new()));
+const BACKLOG_LIMIT: usize = 64;
+
 pub(crate) fn dispatch(name: &str, json: &str) {
     let event = decode(name, json);
     let mut sinks = SINKS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if sinks.is_empty() {
+        let mut backlog = BACKLOG.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(queue) = backlog.as_mut() {
+            if queue.len() >= BACKLOG_LIMIT {
+                queue.pop_front();
+            }
+            queue.push_back(event);
+            return;
+        }
+    }
     sinks.retain(|sink| sink.add(event.clone()).is_ok());
 }
 
 pub fn app_events(sink: StreamSink<AppEvent>) {
-    SINKS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .push(sink);
+    let mut sinks = SINKS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let queued = BACKLOG.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+    for event in queued.into_iter().flatten() {
+        let _ = sink.add(event);
+    }
+    sinks.push(sink);
 }
 
 #[cfg(test)]

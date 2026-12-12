@@ -68,6 +68,7 @@ pub fn write_settings_to(dir: &Path, settings: &AppSettings) -> AppResult<()> {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .remove(&path);
+    persist::quarantine_if_unparseable(&path);
     persist::write_json_with_backup_private(&path, &settings)
 }
 
@@ -180,7 +181,7 @@ pub async fn import_settings(app: AppHandle, path: String) -> Result<AppSettings
             }
         }
         if changed {
-            let _ = crate::projects::write_projects(&app, &projects);
+            crate::projects::write_projects(&app, &projects).map_err(|e| e.to_string())?;
         }
     }
     Ok(merged)

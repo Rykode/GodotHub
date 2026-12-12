@@ -73,7 +73,18 @@ class _WorkspaceEditModalState extends State<WorkspaceEditModal> {
       confirmLabel: tr.delete,
       variant: GhConfirmVariant.danger,
     );
-    if (confirmed) widget.onDelete().ignore();
+    if (!confirmed || _busy || !mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.onDelete();
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
@@ -82,7 +93,7 @@ class _WorkspaceEditModalState extends State<WorkspaceEditModal> {
     final tr = context.tr.common;
     Widget delete = GhButton(
       key: const ValueKey('workspace-delete'),
-      onPressed: widget.canDelete ? _confirmDelete : null,
+      onPressed: widget.canDelete && !_busy ? _confirmDelete : null,
       icon: GhIcons.trash,
       label: tr.delete,
       variant: GhButtonVariant.danger,
@@ -94,7 +105,7 @@ class _WorkspaceEditModalState extends State<WorkspaceEditModal> {
       icon: GhIcon(GhIcons.pencil, size: theme.space(5), color: theme.accentBright),
       title: tr.edit_workspace_title,
       maxWidth: GhModalWidth.x2l,
-      onClose: widget.onClose,
+      onClose: _busy ? null : widget.onClose,
       showClose: false,
       error: _error,
       footer: ghModalActions(
@@ -108,7 +119,7 @@ class _WorkspaceEditModalState extends State<WorkspaceEditModal> {
         ],
         trailing: [
           if (_dirty) GhButton(key: const ValueKey('workspace-reset'), onPressed: _busy ? null : _reset, label: tr.workspace_reset),
-          GhButton(onPressed: widget.onClose, label: tr.cancel),
+          GhButton(onPressed: _busy ? null : widget.onClose, label: tr.cancel),
         ],
         primary: GhButton(
           onPressed: _busy || !_dirty || (_touched && _invalid) ? null : _submit,

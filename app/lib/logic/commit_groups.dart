@@ -62,7 +62,8 @@ CommitGroupKind commitKindOf(String path) {
   return CommitGroupKind.other;
 }
 
-/// The paths a Changes entry stands for. A rename is reported as `old -> new` (quoted halves are unquoted); anything else is one path.
+/// The paths a Changes entry stands for: `old -> new` for a rename or copy (quoted halves are unquoted), one path for anything else,
+/// including a rename the core reports by its new path alone.
 List<String> changePaths(GitChangedFile file) {
   final status = file.status;
   final path = file.path;
@@ -75,6 +76,9 @@ List<String> changePaths(GitChangedFile file) {
   String unquote(String s) => s.length >= 2 && s.startsWith('"') && s.endsWith('"') ? s.substring(1, s.length - 1) : s;
   return [unquote(path.substring(0, plain)), unquote(path.substring(plain + 4))];
 }
+
+/// The path a diff, blame or preview is read for: the new path of a rename, the path itself otherwise.
+String changeTarget(GitChangedFile file) => changePaths(file).last;
 
 bool _conflicted(String status) => status.contains('U') || status == 'AA' || status == 'DD';
 

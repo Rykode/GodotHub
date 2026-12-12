@@ -11,8 +11,7 @@ const _icon = 'crateApiProjectsGetProjectIcon';
 const _name = 'crateApiProjectsGetProjectName';
 const _size = 'crateApiProjectsGetProjectSize';
 
-ProjectSizeInfo sizeInfo(int bytes) =>
-    ProjectSizeInfo(totalSize: BigInt.from(bytes), categories: const [], fileCount: BigInt.one);
+ProjectSizeInfo sizeInfo(int bytes) => ProjectSizeInfo(totalSize: BigInt.from(bytes), categories: const [], fileCount: BigInt.one);
 
 void main() {
   late FakeRustApi rust;
@@ -61,10 +60,7 @@ void main() {
     ]);
     await settle();
     expect(container.read(projectTileDataProvider((path: '/preview', showSize: true, preview: true))).icon, isNull);
-    expect(
-      container.read(projectTileDataProvider((path: '/preview', showSize: true, preview: true))).displayName('Fallback'),
-      'Fallback',
-    );
+    expect(container.read(projectTileDataProvider((path: '/preview', showSize: true, preview: true))).displayName('Fallback'), 'Fallback');
     expect(container.read(projectTileDataProvider((path: '/nosize', showSize: false, preview: false))).size, isNull);
     expect(rust.callCount(_icon), 1);
     expect(rust.callCount(_size), 0);

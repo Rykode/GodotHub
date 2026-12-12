@@ -16,6 +16,10 @@ fn vault_root(app: &AppHandle) -> PathBuf {
 }
 
 fn vault_item_dir(app: &AppHandle, id: &str) -> PathBuf {
+    // An id with a separator, a drive or `..` must not leave the vault folder.
+    if !crate::templates::is_safe_id(id) {
+        return vault_root(app).join("_invalid_id_");
+    }
     vault_root(app).join(id)
 }
 
@@ -64,7 +68,7 @@ fn list_files_recursive(
             .strip_prefix(base)
             .map_err(|_| "Path error".to_string())?;
         let rel_str = rel.to_string_lossy().replace("\\", "/");
-        if path.is_dir() {
+        if entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
             entries.push(VaultFileEntry {
                 path: rel_str.clone() + "/",
                 is_dir: true,

@@ -97,12 +97,18 @@ class _ChangelogEntryModalState extends State<ChangelogEntryModal> {
 
   void _removeNote(int index) {
     if (_notes.length == 1) return;
-    setState(() => _notes.removeAt(index).dispose());
+    final removed = _notes.removeAt(index);
+    setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) => removed.dispose());
   }
 
   void _addIssue() => setState(() => _issues.add(_IssueRow('')));
 
-  void _removeIssue(int index) => setState(() => _issues.removeAt(index).dispose());
+  void _removeIssue(int index) {
+    final removed = _issues.removeAt(index);
+    setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) => removed.dispose());
+  }
 
   Future<void> _submit() async {
     if (_version.text.trim().isEmpty) {
@@ -120,6 +126,7 @@ class _ChangelogEntryModalState extends State<ChangelogEntryModal> {
         [for (final n in _notes) ChangelogNote(category: n.category, text: n.controller.text)],
         [for (final i in _issues) i.controller.text],
       );
+      if (!mounted) return;
       widget.onClose();
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
@@ -228,11 +235,11 @@ class _ChangelogEntryModalState extends State<ChangelogEntryModal> {
       icon: GhIcon(GhIcons.pencil, size: theme.space(5), color: theme.accentBright),
       title: widget.entry != null ? ghTr('edit_entry') : ghTr('new_entry'),
       maxWidth: GhModalWidth.lg,
-      onClose: widget.onClose,
+      onClose: _busy ? null : widget.onClose,
       showClose: false,
       error: error,
       footer: ghModalActions(
-        trailing: [GhButton(onPressed: widget.onClose, label: ghTr('cancel'))],
+        trailing: [GhButton(onPressed: _busy ? null : widget.onClose, label: ghTr('cancel'))],
         primary: GhBusyButton(
           onPressed: _busy ? null : _submit,
           busy: _busy,

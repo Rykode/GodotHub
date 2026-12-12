@@ -534,7 +534,7 @@ fn probe_version(exe: &Path) -> Option<(String, String, bool)> {
     cmd.arg("--version");
     #[cfg(target_os = "windows")]
     cmd.creation_flags(crate::terminal::CREATE_NO_WINDOW);
-    let output = cmd.output().ok()?;
+    let output = crate::process::output_with_timeout(cmd, std::time::Duration::from_secs(5)).ok()?;
     let text = String::from_utf8_lossy(&output.stdout);
     let line = text.lines().map(str::trim).rfind(|l| !l.is_empty())?;
     parse_version_line(line)

@@ -8,6 +8,7 @@ import '../api/events.dart';
 import '../api/mise.dart';
 import '../api/versions.dart';
 import '../i18n/i18n.dart';
+import '../logic/friendly_error.dart';
 import '../src/rust/api/types.dart';
 import '../src/ui_prefs.dart';
 import 'api_data.dart';
@@ -155,7 +156,7 @@ class GodotVersionsState {
 
 String downloadKeyOf(String tag, String assetName) => assetName.toLowerCase().contains('mono') ? '$tag-mono' : tag;
 
-final RegExp _prereleaseTag = RegExp('(alpha|beta|rc|dev)', caseSensitive: false);
+final RegExp _prereleaseTag = RegExp(r'(?:^|[-_.\s])(?:alpha|beta|rc|dev)(?:\d|[-_.\s]|$)', caseSensitive: false);
 
 bool isPrereleaseTag(String tag) => _prereleaseTag.hasMatch(tag);
 
@@ -235,8 +236,8 @@ class GodotVersionsNotifier extends Notifier<GodotVersionsState> {
     ref.listenAppEvent(AppEventKind.godotDownloadError, (event) {
       final failure = event.downloadFailure;
       if (failure == null) return;
-      _clearKey(failure.tag);
       final params = _downloadParams[failure.tag];
+      _clearKey(failure.tag);
       state = state.copyWith(
         downloadError: () => DownloadErrorInfo(
           key: failure.tag,
@@ -277,6 +278,7 @@ class GodotVersionsNotifier extends Notifier<GodotVersionsState> {
   void _setDownloads(Map<String, DownloadState> downloads) => _set((s) => s.copyWith(downloads: downloads));
 
   void _clearKey(String key) {
+    _downloadParams.remove(key);
     _set((s) => s.copyWith(downloads: {...s.downloads}..remove(key)));
   }
 
@@ -332,12 +334,15 @@ class GodotVersionsNotifier extends Notifier<GodotVersionsState> {
     final request = ++_installedRequest;
     final installedRequest = VersionsApi.listInstalled();
     final templates = refreshExportTemplates();
-    final next = await installedRequest;
-    await templates;
-    if (request == _installedRequest) {
-      _set((s) => listEquals(s.installed, next) ? s : s.copyWith(installed: next));
+    try {
+      final next = await installedRequest;
+      await templates;
+      if (request == _installedRequest) {
+        _set((s) => listEquals(s.installed, next) ? s : s.copyWith(installed: next));
+      }
+    } finally {
+      await Future.wait([refreshCurrent(), refreshAliases()]);
     }
-    await Future.wait([refreshCurrent(), refreshAliases()]);
   }
 
   Future<void> refreshMiseStatus() async {
@@ -351,9 +356,10 @@ class GodotVersionsNotifier extends Notifier<GodotVersionsState> {
 
   Future<void> refreshAvailable([VersionSource? source]) async {
     final next = source ?? state.source;
+    final changed = next != state.source;
     _setSource(next);
     final request = ++_availableRequest;
-    _set((s) => s.copyWith(loadingAvailable: true, availableError: () => null));
+    _set((s) => s.copyWith(loadingAvailable: true, availableError: () => null, available: changed ? const [] : null));
     try {
       final list = await VersionsApi.fetchAvailable(next.id);
       if (request == _availableRequest) _set((s) => s.copyWith(available: list));
@@ -376,6 +382,7 @@ class GodotVersionsNotifier extends Notifier<GodotVersionsState> {
 
   Future<void> download(String tag, String assetName, String url) async {
     final key = downloadKeyOf(tag, assetName);
+    if (state.downloads.containsKey(key) || (state.miseInstalls[key] ?? false)) return;
     final useMise = ref.read(settingsProvider).value?.useMise ?? defaultSettings.useMise;
     final viaMise =
         !assetName.toLowerCase().contains('mono') &&
@@ -386,7 +393,7 @@ class GodotVersionsNotifier extends Notifier<GodotVersionsState> {
       try {
         await MiseApi.install(tag);
       } catch (error) {
-        _setError(DownloadErrorInfo(key: key, tag: tag, assetName: assetName, url: url, source: 'mise', message: '$error'));
+        _setError(DownloadErrorInfo(key: key, tag: tag, assetName: assetName, url: url, source: 'mise', message: friendlyError(error)));
         return;
       } finally {
         _set((s) => s.copyWith(miseInstalls: {...s.miseInstalls}..remove(key)));
@@ -401,7 +408,9 @@ class GodotVersionsNotifier extends Notifier<GodotVersionsState> {
       await VersionsApi.download(tag, assetName, url);
     } catch (error) {
       _clearKey(key);
-      _setError(DownloadErrorInfo(key: key, tag: tag, assetName: assetName, url: url, source: state.source.id, message: '$error'));
+      _setError(
+        DownloadErrorInfo(key: key, tag: tag, assetName: assetName, url: url, source: state.source.id, message: friendlyError(error)),
+      );
     }
   }
 

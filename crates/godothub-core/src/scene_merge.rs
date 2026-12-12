@@ -864,12 +864,20 @@ pub fn merge_docs(base: Option<&GodotDoc>, ours: &GodotDoc, theirs: &GodotDoc, r
         }
     }
 
-    // sub resources
+    // sub resources. The id map is filled first, so a property that points at a later paired resource is remapped
+    // instead of copied as a duplicate.
+    for (bi, _) in base_doc.sub_resources.iter().enumerate() {
+        if let (Some(oi), Some(ti)) = (sm.b_o[bi], sm.b_t[bi]) {
+            rm.sub_map.insert(theirs.sub_resources[ti].id.clone(), ours.sub_resources[oi].id.clone());
+        }
+    }
+    for &(oi, ti) in &sm.o_t {
+        rm.sub_map.insert(theirs.sub_resources[ti].id.clone(), ours.sub_resources[oi].id.clone());
+    }
     for (bi, bs) in base_doc.sub_resources.iter().enumerate() {
         match (sm.b_o[bi], sm.b_t[bi]) {
             (Some(oi), Some(ti)) => {
                 let (os, ts) = (&ours.sub_resources[oi], &theirs.sub_resources[ti]);
-                rm.sub_map.insert(ts.id.clone(), os.id.clone());
                 let mut props = doc.sub_resources[oi].props.clone();
                 merge_props(&mut eng, &mut rm, &format!("sub:{}", os.id), ConflictKind::SubResource, &bs.props, cb, &os.props, co, &ts.props, ct, &mut props);
                 doc.sub_resources[oi].props = props;
@@ -882,9 +890,6 @@ pub fn merge_docs(base: Option<&GodotDoc>, ours: &GodotDoc, theirs: &GodotDoc, r
             }
             _ => {}
         }
-    }
-    for &(oi, ti) in &sm.o_t {
-        rm.sub_map.insert(theirs.sub_resources[ti].id.clone(), ours.sub_resources[oi].id.clone());
     }
 
     // nodes
@@ -1035,6 +1040,28 @@ pub fn merge_docs(base: Option<&GodotDoc>, ours: &GodotDoc, theirs: &GodotDoc, r
                     };
                     if let Pick::Theirs = eng.pick(c, false) {
                         conn_remove.push(i);
+                    }
+                }
+            }
+            (None, Some(ti)) => {
+                // Both sides added the same signal connection; only their flags or binds can differ.
+                let tc = &theirs.connections[ti];
+                let same = same_text(oc.flags.as_deref(), tc.flags.as_deref())
+                    && oc.binds.as_ref().map(|v| normalise(v, co, Mode::Compare)) == tc.binds.as_ref().map(|v| normalise(v, ct, Mode::Compare));
+                if !same {
+                    let c = NodeConflict {
+                        path: path.clone(),
+                        key: None,
+                        kind: ConflictKind::Connection,
+                        ours: Some(conn_describe(oc, co)),
+                        theirs: Some(conn_describe(tc, ct)),
+                        base: None,
+                        ours_raw: None,
+                        theirs_raw: None,
+                    };
+                    if let Pick::Theirs = eng.pick(c, false) {
+                        doc.connections[i].flags = tc.flags.clone();
+                        doc.connections[i].binds = tc.binds.as_ref().map(|v| rm.value(v));
                     }
                 }
             }
@@ -1408,6 +1435,22 @@ pub fn preview_sync(project: &str, file: &str) -> SceneMerge {
     }
 }
 
+/// Keeps the backup folder out of `git status` through the repository's own `info/exclude` (never a tracked file).
+fn exclude_backups(project: &str) {
+    const LINE: &str = ".godothub/merge-backup/";
+    let Ok(rel) = crate::git_helpers::git_cmd(project, ["rev-parse", "--git-path", "info/exclude"]) else { return };
+    let file = Path::new(project).join(rel.trim());
+    let existing = std::fs::read_to_string(&file).unwrap_or_default();
+    if existing.lines().any(|l| l.trim() == LINE) {
+        return;
+    }
+    if let Some(parent) = file.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let sep = if existing.is_empty() || existing.ends_with('\n') { "" } else { "\n" };
+    let _ = std::fs::write(&file, format!("{existing}{sep}{LINE}\n"));
+}
+
 fn backup_conflict_file(project: &str, file: &str) -> Result<Option<std::path::PathBuf>, String> {
     let src = Path::new(project).join(file);
     let bytes = match std::fs::read(&src) {
@@ -1417,6 +1460,7 @@ fn backup_conflict_file(project: &str, file: &str) -> Result<Option<std::path::P
     };
     let dir = Path::new(project).join(".godothub").join("merge-backup");
     std::fs::create_dir_all(&dir).map_err(|e| format!("could not create the backup folder: {e}"))?;
+    exclude_backups(project);
     let name = src.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "scene".into());
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
     let mut target = dir.join(format!("{stamp}-{name}"));
@@ -1436,6 +1480,12 @@ pub fn apply_sync(project: &str, file: &str, resolutions: &[Resolution]) -> Resu
     let text = apply_texts(s.base.as_deref(), &s.ours, &s.theirs, resolutions)?;
     let target = Path::new(project).join(file);
     let original = std::fs::read(&target).ok();
+    // The merge is rebuilt from the index stages, so edits made to the file on disk since the conflict would be lost.
+    if let Some(bytes) = &original {
+        if !String::from_utf8_lossy(bytes).lines().any(|l| l.starts_with("<<<<<<< ")) {
+            return Err(format!("{file} was changed on disk and no longer has conflict markers. Reload the merge, or stage the file as it is."));
+        }
+    }
     backup_conflict_file(project, file)?;
     let tmp = target.with_extension("godothub-merge.tmp");
     std::fs::write(&tmp, text.as_bytes()).map_err(|e| format!("could not write {file}: {e}"))?;

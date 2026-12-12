@@ -24,8 +24,33 @@ function cleanText(value) {
     .slice(0, MAX_TEXT_CHARS);
 }
 
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+// A date-only `expires` runs to the end of that day in UTC; a full timestamp is taken as given.
+function expiryTime(expires) {
+  const parsed = Date.parse(expires);
+  return DATE_ONLY_RE.test(expires) ? parsed + 86_400_000 : parsed;
+}
+
 function isExpired(survey) {
-  return typeof survey.expires === "string" && Date.parse(survey.expires) < Date.now();
+  return typeof survey.expires === "string" && expiryTime(survey.expires) <= Date.now();
+}
+
+// KV lists 1000 keys per call; follow the cursor and load the surveys in parallel batches.
+async function loadAllSurveys(env) {
+  const names = [];
+  let cursor;
+  do {
+    const page = await env.SURVEY_KV.list({ prefix: "survey:", cursor });
+    for (const { name } of page.keys) names.push(name.slice("survey:".length));
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor);
+  const surveys = [];
+  for (let i = 0; i < names.length; i += 25) {
+    const batch = await Promise.all(names.slice(i, i + 25).map((id) => loadSurvey(env, id)));
+    surveys.push(...batch.filter(Boolean));
+  }
+  return surveys;
 }
 
 async function loadSurvey(env, id) {
@@ -246,16 +271,15 @@ async function handleResults(env, url) {
 }
 
 async function handleSurveyList(env) {
-  const [listed, active, counts] = await Promise.all([
-    env.SURVEY_KV.list({ prefix: "survey:" }),
+  const [all, active, counts] = await Promise.all([
+    loadAllSurveys(env),
     env.SURVEY_KV.get("active"),
     env.DB.prepare("SELECT survey_id AS id, COUNT(*) AS n, MIN(created_at) AS first, MAX(created_at) AS last FROM responses GROUP BY survey_id").all(),
   ]);
   const stats = new Map(counts.results.map((r) => [r.id, r]));
   const surveys = [];
-  for (const { name } of listed.keys) {
-    const survey = await loadSurvey(env, name.slice("survey:".length));
-    if (!survey || !survey.questions.some((q) => q.type === "choice")) continue;
+  for (const survey of all) {
+    if (!survey.questions.some((q) => q.type === "choice")) continue;
     const s = stats.get(survey.id);
     if (!s && active !== survey.id) continue;
     surveys.push({
@@ -348,12 +372,7 @@ async function handleAdmin(request, env, path) {
   const method = request.method;
 
   if (method === "GET" && path === "/admin/surveys") {
-    const listed = await env.SURVEY_KV.list({ prefix: "survey:" });
-    const surveys = [];
-    for (const { name } of listed.keys) {
-      const survey = await loadSurvey(env, name.slice("survey:".length));
-      if (survey) surveys.push(survey);
-    }
+    const surveys = await loadAllSurveys(env);
     return json(200, { active: await env.SURVEY_KV.get("active"), surveys });
   }
 

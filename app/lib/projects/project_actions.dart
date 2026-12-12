@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../api/api.dart';
 import '../api/projects.dart';
 import '../design/design.dart';
+import '../logic/friendly_error.dart';
 import '../ui/core/i18n.dart';
 import '../logic/launch_errors.dart';
 import '../modals/duplicate_project_modal.dart';
@@ -67,7 +70,7 @@ class ProjectCallbacks {
   final VoidCallback? onDuplicate;
   final ValueChanged<Project>? onTagsSaved;
   final ValueChanged<String>? onTagClick;
-  final ValueChanged<String>? onLaunchArgsChange;
+  final FutureOr<void> Function(String)? onLaunchArgsChange;
   final VoidCallback? onShowGitSidebar;
   final ValueChanged<SelectModifiers>? onToggleSelect;
 
@@ -85,7 +88,7 @@ Future<void> relocateProject(Project project, Future<void> Function() refresh) a
     await ProjectsApi.update(project.id, ProjectUpdate(path: picked));
     await refresh();
   } catch (e) {
-    ghToasts.pushToast(GhToastType.error, '$e');
+    ghToasts.pushToast(GhToastType.error, friendlyError(e));
   }
 }
 
@@ -143,13 +146,18 @@ Future<void> openProjectDoctor(BuildContext context, Project project, List<Insta
 Future<void> openProjectAddons(BuildContext context, Project project) =>
     showGhModal<void>(context, (modal) => ProjectAddonsModal(project: project, onClose: () => Navigator.of(modal).pop()));
 
-Future<void> openLaunchArgs(BuildContext context, Project project, ValueChanged<String>? onSave) => showGhModal<void>(
+Future<void> openLaunchArgs(BuildContext context, Project project, FutureOr<void> Function(String)? onSave) => showGhModal<void>(
   context,
   (modal) => LaunchArgsModal(
     currentArgs: project.launchArguments,
-    onSave: (args) {
-      onSave?.call(args);
-      Navigator.of(modal).pop();
+    onSave: (args) async {
+      try {
+        await onSave?.call(args);
+      } catch (e) {
+        ghToasts.pushToast(GhToastType.error, friendlyError(e));
+        return;
+      }
+      if (modal.mounted) Navigator.of(modal).pop();
     },
     onClose: () => Navigator.of(modal).pop(),
   ),
@@ -221,3 +229,54 @@ List<GhMenuItem> categoryMenuChildren(BuildContext context, Project project, Lis
       onSelected: () => onChange(c.name),
     ),
 ];
+
+/// Fields to write back after re-importing a removed project so its pin, tags and launch arguments survive the undo.
+ProjectUpdate? projectRestoreUpdate(Project p) {
+  if (!p.pinned && p.tags.isEmpty && p.launchArguments.isEmpty) return null;
+  return ProjectUpdate(
+    pinned: p.pinned ? true : null,
+    tags: p.tags.isEmpty ? null : p.tags,
+    launchArguments: p.launchArguments.isEmpty ? null : p.launchArguments,
+  );
+}
+
+/// Next selection after a click. The shift anchor is a project id and is ignored when it is no longer in [order].
+({Set<String> selected, String? anchor}) toggleSelection(
+  Set<String> selected,
+  List<String> order,
+  String id, {
+  String? anchor,
+  bool shift = false,
+}) {
+  final clicked = order.indexOf(id);
+  if (clicked < 0) return (selected: selected, anchor: anchor);
+  final next = {...selected};
+  final last = anchor == null ? -1 : order.indexOf(anchor);
+  if (shift && last >= 0) {
+    final start = last < clicked ? last : clicked;
+    final end = last < clicked ? clicked : last;
+    next.addAll(order.sublist(start, end + 1));
+  } else if (!next.remove(id)) {
+    next.add(id);
+  }
+  return (selected: next, anchor: id);
+}
+
+void installRequiredVersion(String tag) {
+  ghToasts.pushToast(GhToastType.info, ghTr('downloading_version', args: {'version': tag}));
+  Future<void>.sync(() => Api.downloadVersionForTag(tag)).catchError((Object e) {
+    ghToasts.pushToast(GhToastType.error, friendlyError(e));
+  });
+}
+
+/// Menu entry that downloads the Godot version a project asks for when it is not installed.
+GhMenuItem? installRequiredItem(Project project, InstalledGodotVersion? version) {
+  if (version != null || project.godotVersion.isEmpty) return null;
+  return GhMenuItem(
+    id: 'install-required',
+    label: '${ghTr('versions:install')} ${project.godotVersion}',
+    icon: GhIcons.download,
+    dividerAfter: true,
+    onSelected: () => installRequiredVersion(project.godotVersion),
+  );
+}

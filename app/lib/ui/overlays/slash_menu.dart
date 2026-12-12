@@ -94,7 +94,7 @@ class GhSlashMenu extends StatelessWidget {
   }
 }
 
-class _SlashMenuRow extends StatelessWidget {
+class _SlashMenuRow extends StatefulWidget {
   const _SlashMenuRow({required this.item, required this.active, required this.onHighlight, required this.onSelect});
 
   final GhSlashMenuItem item;
@@ -103,22 +103,52 @@ class _SlashMenuRow extends StatelessWidget {
   final VoidCallback onSelect;
 
   @override
+  State<_SlashMenuRow> createState() => _SlashMenuRowState();
+}
+
+class _SlashMenuRowState extends State<_SlashMenuRow> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.active) _reveal();
+  }
+
+  @override
+  void didUpdateWidget(_SlashMenuRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) _reveal();
+  }
+
+  void _reveal() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        Scrollable.ensureVisible(context, duration: Duration.zero);
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = GhTheme.of(context);
+    final item = widget.item;
+    final active = widget.active;
     final radius = BorderRadius.circular(theme.radiusItem);
     return GhCascadeItem(
       role: GhCascadeRole.menuItem,
       child: MouseRegion(
-        onEnter: (_) => onHighlight(),
+        // onHover, not onEnter: rows scrolling under a still pointer must not steal the highlight from the keys.
+        onHover: (_) {
+          if (!active) widget.onHighlight();
+        },
         child: GhPressable(
-          onPressed: onSelect,
+          onPressed: widget.onSelect,
           focusStyle: GhFocusStyle.outline,
           borderRadius: radius,
           selected: active,
           builder: (context, states) {
             final hovered = states.hovered;
             final background = active ? theme.accent : (hovered ? theme.raised : theme.raised.withValues(alpha: 0));
-            final foreground = active || hovered ? theme.ink : theme.muted;
+            final foreground = active ? theme.onAccent : (hovered ? theme.ink : theme.muted);
             final children = <Widget>[
               if (item.dotColor != null)
                 ExcludeSemantics(
@@ -150,7 +180,7 @@ class _SlashMenuRow extends StatelessWidget {
                     size: GhTextSize.x3s,
                     mono: true,
                     lineHeight: 1 / 0.75,
-                    color: active ? theme.ink.withValues(alpha: 0.7) : theme.muted.withValues(alpha: 0.5),
+                    color: active ? theme.onAccent.withValues(alpha: 0.7) : theme.mutedText(0.5),
                   ),
                 ),
             ];

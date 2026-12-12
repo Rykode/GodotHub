@@ -6,9 +6,7 @@ import '../support/fake_rust.dart';
 
 void main() {
   test('resolves the version from the loader', () async {
-    final container = ProviderContainer(
-      overrides: [appVersionLoaderProvider.overrideWithValue(() async => '1.2.3')],
-    );
+    final container = ProviderContainer(overrides: [appVersionLoaderProvider.overrideWithValue(() async => '1.2.3')]);
     addTearDown(container.dispose);
     expect(await container.read(appVersionProvider.future), '1.2.3');
   });

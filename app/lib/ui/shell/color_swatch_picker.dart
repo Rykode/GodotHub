@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../design/design.dart';
@@ -215,7 +217,6 @@ class _SwatchPanelState extends State<_SwatchPanel> {
   @override
   Widget build(BuildContext context) {
     final theme = GhTheme.of(context);
-    final motion = GhMotion.of(context);
     final hexStyle = theme.text(size: GhTextSize.xs, mono: true, color: theme.ink);
     final left = Column(
       mainAxisSize: MainAxisSize.min,
@@ -229,7 +230,7 @@ class _SwatchPanelState extends State<_SwatchPanel> {
             _Swatch(color: widget.value, size: theme.space(7), radius: theme.radiusItem),
             SizedBox(width: theme.space(2)),
             GhAnimatedBox(
-              duration: motion.css(GhDurations.interactive),
+              duration: GhDurations.interactive,
               width: theme.space(20),
               padding: EdgeInsets.symmetric(horizontal: theme.space(2.5), vertical: theme.space(2)),
               color: theme.overlay,
@@ -300,7 +301,7 @@ class _SwatchPanelState extends State<_SwatchPanel> {
       ),
     );
     return ConstrainedBox(
-      constraints: const BoxConstraints(minWidth: GhColorSwatchPicker.panelMinWidth),
+      constraints: BoxConstraints(minWidth: math.min(GhColorSwatchPicker.panelMinWidth, MediaQuery.sizeOf(context).width - 24)),
       child: Padding(
         padding: EdgeInsets.all(theme.space(3)),
         child: IntrinsicHeight(
@@ -346,7 +347,7 @@ class _PresetSwatch extends StatelessWidget {
             duration: motion.css(GhDurations.interactive),
             curve: GhCurves.outExpo,
             child: GhAnimatedBox(
-              duration: motion.css(GhDurations.interactive),
+              duration: GhDurations.interactive,
               width: theme.space(7),
               height: theme.space(7),
               alignment: Alignment.center,
@@ -361,7 +362,7 @@ class _PresetSwatch extends StatelessWidget {
               ),
               boxShadow: selected ? GhShadows.ring(theme.ink, width: 2, offset: 1, offsetColor: theme.surface) : const [],
               child: selected
-                  ? GhIcon(GhIcons.check, size: theme.space(2.5), color: _darkCheckPresets.contains(preset) ? Colors.black : Colors.white)
+                  ? GhIcon(GhIcons.check, size: theme.space(2.5), color: _darkCheckPresets.contains(preset.toLowerCase()) ? Colors.black : Colors.white)
                   : null,
             ),
           );

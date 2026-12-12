@@ -1044,12 +1044,14 @@ class _ProjectTileState extends ConsumerState<ProjectTile> {
     bool dense = false,
   }) {
     final tr = context.tr.common;
-    final disabled = widget.preview || widget.installedVersions.isEmpty;
+    final install = installRequiredItem(widget.project, version);
+    final disabled = widget.preview || (widget.installedVersions.isEmpty && install == null);
     final radius = BorderRadius.circular(theme.radiusBtn);
     return GhDropdown(
       align: GhSide.left,
       expand: !dense,
       items: [
+        ?install,
         for (final entry in widget.installedVersions)
           GhMenuItem(
             id: entry.tag,

@@ -9,9 +9,7 @@ import '../titlebar_test.dart' show baseSettings;
 
 void main() {
   ProviderContainer container(UpdateChecker checker) {
-    final c = ProviderContainer(
-      overrides: [updateCheckerProvider.overrideWithValue(checker), fakeSettings(() => baseSettings)],
-    );
+    final c = ProviderContainer(overrides: [updateCheckerProvider.overrideWithValue(checker), fakeSettings(() => baseSettings)]);
     addTearDown(c.dispose);
     return c;
   }

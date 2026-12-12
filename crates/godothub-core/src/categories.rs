@@ -17,7 +17,21 @@ pub(crate) fn write_categories_to(
     dir: &std::path::Path,
     categories: &Vec<Category>,
 ) -> AppResult<()> {
-    persist::write_json_with_backup(&dir.join("categories.json"), categories)
+    let path = dir.join("categories.json");
+    // If the old file was unreadable the caller started from an empty list; keep its bytes aside.
+    persist::quarantine_if_unparseable(&path);
+    persist::write_json_with_backup(&path, categories)
+}
+
+/// Serializes read-modify-write of the category list. The closure must not call into projects:
+/// those take their own lock and the two orders would deadlock.
+fn update_categories<R>(app: &AppHandle, change: impl FnOnce(&mut Vec<Category>) -> Result<R, String>) -> Result<R, String> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut cats = read_categories(app);
+    let out = change(&mut cats)?;
+    write_categories(app, &cats).map_err(|e| e.to_string())?;
+    Ok(out)
 }
 
 pub(crate) fn write_categories(app: &AppHandle, categories: &Vec<Category>) -> AppResult<()> {
@@ -127,28 +141,28 @@ pub fn create_category(
     if trimmed.is_empty() {
         return Err("Category name can't be empty".into());
     }
-    let mut cats = read_categories(&app);
-    if cats.iter().any(|c| c.name.eq_ignore_ascii_case(&trimmed)) {
-        return Err("A category with this name already exists".into());
-    }
-    let next_order = cats
-        .iter()
-        .map(|c| c.sort_order)
-        .max()
-        .map(|m| m + 1)
-        .unwrap_or(0);
-    let effective_color = color.unwrap_or_else(default_accent);
-    let category = Category {
-        id: Uuid::new_v4().to_string(),
-        name: trimmed,
-        sort_order: next_order,
-        color: effective_color,
-        hidden: false,
-        folders: vec![],
-    };
-    cats.push(category.clone());
-    write_categories(&app, &cats).map_err(|e| e.to_string())?;
-    Ok(category)
+    update_categories(&app, |cats| {
+        if cats.iter().any(|c| c.name.eq_ignore_ascii_case(&trimmed)) {
+            return Err("A category with this name already exists".into());
+        }
+        let next_order = cats
+            .iter()
+            .map(|c| c.sort_order)
+            .max()
+            .map(|m| m + 1)
+            .unwrap_or(0);
+        let effective_color = color.unwrap_or_else(default_accent);
+        let category = Category {
+            id: Uuid::new_v4().to_string(),
+            name: trimmed,
+            sort_order: next_order,
+            color: effective_color,
+            hidden: false,
+            folders: vec![],
+        };
+        cats.push(category.clone());
+        Ok(category)
+    })
 }
 
 pub fn update_category(
@@ -218,13 +232,13 @@ pub fn rename_category(app: AppHandle, id: String, name: String) -> Result<Categ
 }
 
 pub fn delete_category(app: AppHandle, id: String) -> Result<(), String> {
-    let mut cats = read_categories(&app);
-    let idx = cats
-        .iter()
-        .position(|c| c.id == id)
-        .ok_or("Category not found")?;
-    let removed = cats.remove(idx);
-    write_categories(&app, &cats).map_err(|e| e.to_string())?;
+    let removed = update_categories(&app, |cats| {
+        let idx = cats
+            .iter()
+            .position(|c| c.id == id)
+            .ok_or("Category not found")?;
+        Ok(cats.remove(idx))
+    })?;
 
     let mut all_projects = projects::read_projects(&app);
     let mut changed_paths: Vec<(String, String)> = Vec::new();
@@ -244,47 +258,51 @@ pub fn delete_category(app: AppHandle, id: String) -> Result<(), String> {
 }
 
 pub fn reorder_categories(app: AppHandle, ordered_ids: Vec<String>) -> Result<(), String> {
-    let mut cats = read_categories(&app);
-    for (i, id) in ordered_ids.iter().enumerate() {
-        if let Some(c) = cats.iter_mut().find(|c| &c.id == id) {
-            c.sort_order = i as i64;
+    update_categories(&app, |cats| {
+        for (i, id) in ordered_ids.iter().enumerate() {
+            if let Some(c) = cats.iter_mut().find(|c| &c.id == id) {
+                c.sort_order = i as i64;
+            }
         }
-    }
-    write_categories(&app, &cats).map_err(|e| e.to_string())
+        Ok(())
+    })
 }
 
 pub fn add_category_folder(app: AppHandle, id: String, folder: String) -> Result<Category, String> {
     let Some(folder) = normalize_folder(&folder) else {
         return Err("Folder path can't be empty".into());
     };
-    let mut cats = read_categories(&app);
-    let idx = cats
-        .iter()
-        .position(|c| c.id == id)
-        .ok_or("Category not found")?;
+    let (category, added) = update_categories(&app, |cats| {
+        let idx = cats
+            .iter()
+            .position(|c| c.id == id)
+            .ok_or("Category not found")?;
 
-    if cats[idx]
-        .folders
-        .iter()
-        .any(|f| projects::same_path(f, &folder))
-    {
-        return Ok(cats[idx].clone());
+        if cats[idx]
+            .folders
+            .iter()
+            .any(|f| projects::same_path(f, &folder))
+        {
+            return Ok((cats[idx].clone(), false));
+        }
+
+        if let Some(other) = cats
+            .iter()
+            .find(|c| c.id != id && c.folders.iter().any(|f| projects::same_path(f, &folder)))
+        {
+            return Err(format!(
+                "This folder is already assigned to \"{}\"",
+                other.name
+            ));
+        }
+
+        cats[idx].folders.push(folder.clone());
+        Ok((cats[idx].clone(), true))
+    })?;
+    if added {
+        apply_folder_rules_within(&app, &folder);
     }
-
-    if let Some(other) = cats
-        .iter()
-        .find(|c| c.id != id && c.folders.iter().any(|f| projects::same_path(f, &folder)))
-    {
-        return Err(format!(
-            "This folder is already assigned to \"{}\"",
-            other.name
-        ));
-    }
-
-    cats[idx].folders.push(folder.clone());
-    write_categories(&app, &cats).map_err(|e| e.to_string())?;
-    apply_folder_rules_within(&app, &folder);
-    Ok(cats[idx].clone())
+    Ok(category)
 }
 
 pub fn remove_category_folder(
@@ -292,18 +310,18 @@ pub fn remove_category_folder(
     id: String,
     folder: String,
 ) -> Result<Category, String> {
-    let mut cats = read_categories(&app);
-    let idx = cats
-        .iter()
-        .position(|c| c.id == id)
-        .ok_or("Category not found")?;
-    let before = cats[idx].folders.len();
-    cats[idx]
-        .folders
-        .retain(|f| !projects::same_path(f, &folder));
-    if cats[idx].folders.len() == before {
-        return Err("This folder is not assigned to the category".into());
-    }
-    write_categories(&app, &cats).map_err(|e| e.to_string())?;
-    Ok(cats[idx].clone())
+    update_categories(&app, |cats| {
+        let idx = cats
+            .iter()
+            .position(|c| c.id == id)
+            .ok_or("Category not found")?;
+        let before = cats[idx].folders.len();
+        cats[idx]
+            .folders
+            .retain(|f| !projects::same_path(f, &folder));
+        if cats[idx].folders.len() == before {
+            return Err("This folder is not assigned to the category".into());
+        }
+        Ok(cats[idx].clone())
+    })
 }

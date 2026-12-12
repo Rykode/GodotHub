@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api/api.dart';
 import '../../design/design.dart';
+import '../../logic/pending_save.dart';
 import '../../logic/settings_copy.dart';
 import '../../src/rust/api/types.dart';
 import '../../state/projects.dart';
@@ -120,10 +121,11 @@ class _StorageSettingsState extends ConsumerState<StorageSettings> {
     Widget toggle(String key, bool checked, AppSettings Function(AppSettings s, bool v) change) => GhToggle(
       checked: checked,
       label: _ts(key),
-      onChanged: (value) {
-        _save((s) => change(s, value));
-        ignoreAll(Api.restartWatchers);
-      },
+      onChanged: (value) => ignoreAll(() async {
+        await saveSettings(ref, (s) => change(s, value));
+        await flushPendingSave();
+        await Api.restartWatchers();
+      }),
     );
     return SettingsSubsection(
       id: 'storage-watchers',

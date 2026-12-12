@@ -111,7 +111,7 @@ class TitleBar extends ConsumerWidget {
                 key: const ValueKey('titlebar-drag-area'),
                 behavior: HitTestBehavior.opaque,
                 onPanStart: (_) => window.startDragging(),
-                onDoubleTap: showControls ? window.toggleMaximize : null,
+                onDoubleTap: isMac || !windowUsesOsDecorations(settings) ? window.toggleMaximize : null,
               ),
               Padding(
                 padding: EdgeInsetsDirectional.only(start: isMac ? 80 : 16, end: showControls ? 0 : 16),
@@ -283,7 +283,7 @@ class _SupportButton extends StatelessWidget {
               style: TextStyle(
                 fontSize: tokens.font(TbFontSize.xs),
                 fontWeight: FontWeight.w600,
-                color: hovered ? tokens.danger : tokens.muted,
+                color: hovered ? tokens.dangerText : tokens.muted,
               ),
             ),
           ],

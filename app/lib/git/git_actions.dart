@@ -10,6 +10,13 @@ import '../ui/feedback/toast.dart';
 
 String gitTr(String key, {num? count, Map<String, Object?> args = const {}}) => ghTr('git:$key', count: count, args: args);
 
+/// The first meaningful line of an error, cut short: a failed commit or pull carries git's whole output, which no toast can show.
+String gitShortError(Object? error) {
+  final text = '$error'.replaceFirst('CoreError: ', '');
+  final line = text.split('\n').map((l) => l.trim()).firstWhere((l) => l.isNotEmpty, orElse: () => text.trim());
+  return line.length > 160 ? '${line.substring(0, 160)}…' : line;
+}
+
 bool isBusyError(Object error) => error is StateError && error.message == 'busy';
 
 /// The argument of a busy key such as `switch:<name>`, or null when [busy] has another prefix.
@@ -24,7 +31,12 @@ Future<bool> gitAct(Future<void> Function() action, [String? success, GhToastAct
   } catch (e) {
     if (!isBusyError(e)) {
       final button = errorAction?.call(e);
-      ghToasts.pushToast(GhToastType.error, '$e', ttlMs: button == null ? GhToastStore.defaultTtlMs : gitRestoreToastMs, action: button);
+      ghToasts.pushToast(
+        GhToastType.error,
+        gitShortError(e),
+        ttlMs: button == null ? GhToastStore.defaultTtlMs : gitRestoreToastMs,
+        action: button,
+      );
     }
     return false;
   }
@@ -55,7 +67,7 @@ Future<bool> gitActWhenFree(
         await Future<void>.delayed(poll);
         continue;
       }
-      ghToasts.pushToast(GhToastType.error, '$e');
+      ghToasts.pushToast(GhToastType.error, gitShortError(e));
       return false;
     }
     if (success != null) ghToasts.pushToast(GhToastType.success, success);

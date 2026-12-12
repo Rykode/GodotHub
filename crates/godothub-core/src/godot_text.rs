@@ -239,6 +239,10 @@ fn scan_header(s: &str) -> HeadScan {
         }
         let key = s[ks..i].to_string();
         i += 1;
+        // `binds= [..]` has a space after the `=`.
+        while i < n && (b[i] == b' ' || b[i] == b'\t') {
+            i += 1;
+        }
         let vs = i;
         let mut depth = 0i32;
         let mut in_str = false;
@@ -555,17 +559,24 @@ pub fn parse(text: &str) -> Result<GodotDoc> {
         Some(r) => (true, r),
         None => (false, text),
     };
-    let crlf = body.find('\n').is_some_and(|p| p > 0 && body.as_bytes()[p - 1] == b'\r');
+    // Mixed endings are written back in the style most lines use, not the style of the first line.
+    let (mut crlf_lines, mut lf_lines) = (0usize, 0usize);
+    for (p, _) in body.match_indices('\n') {
+        if p > 0 && body.as_bytes()[p - 1] == b'\r' {
+            crlf_lines += 1;
+        } else {
+            lf_lines += 1;
+        }
+    }
+    let crlf = crlf_lines > lf_lines;
     let final_newline = body.ends_with('\n');
     let mut lines: Vec<&str> = body.split('\n').collect();
     if final_newline {
         lines.pop();
     }
-    if crlf {
-        for l in lines.iter_mut() {
-            if let Some(s) = l.strip_suffix('\r') {
-                *l = s;
-            }
+    for l in lines.iter_mut() {
+        if let Some(s) = l.strip_suffix('\r') {
+            *l = s;
         }
     }
     // A blank unterminated last line (only a stray CR) is the same as a terminated previous line.
@@ -798,7 +809,9 @@ pub fn serialize(doc: &GodotDoc) -> String {
             }
             SecKind::Node => {
                 let n = &doc.nodes[r.idx];
-                let groups = if n.groups.is_empty() && !n.meta.order.iter().any(|k| k == "groups") {
+                // A group list that is not plain strings (`&"x"`) is kept as an extra attribute and written from there.
+                let kept_raw = n.groups.is_empty() && n.meta.extra.iter().any(|(k, _)| k == "groups");
+                let groups = if kept_raw || (n.groups.is_empty() && !n.meta.order.iter().any(|k| k == "groups")) {
                     None
                 } else {
                     match &n.meta.groups_raw {
@@ -959,6 +972,34 @@ mod tests {
         assert_eq!(a.nodes, d.nodes);
         let converted = GD4.replace('\n', "\r\n");
         assert_eq!(serialize(&parse(&converted).unwrap()), converted);
+    }
+
+    #[test]
+    fn mixed_line_endings_are_written_in_the_majority_style() {
+        let mixed = "[gd_scene format=3]\r\n\r\n[node name=\"A\" type=\"Node\"]\nx = 1\r\ny = 2\r\n";
+        let d = parse(mixed).unwrap();
+        assert!(d.crlf);
+        assert_eq!(serialize(&d), mixed.replace("\r\n", "\n").replace('\n', "\r\n"));
+        let mostly_lf = "[gd_scene format=3]\n\n[node name=\"A\" type=\"Node\"]\r\nx = 1\ny = 2\n";
+        let d = parse(mostly_lf).unwrap();
+        assert!(!d.crlf);
+        assert!(!serialize(&d).contains('\r'));
+    }
+
+    #[test]
+    fn a_space_after_equals_in_a_header_attribute_is_accepted() {
+        let t = "[gd_scene format=3]\n\n[node name=\"A\" type=\"Node\"]\n\n[connection signal=\"s\" from=\".\" to=\".\" method=\"m\" binds= [1, \"x\"]]\n";
+        let d = parse(t).unwrap();
+        assert_eq!(d.connections[0].binds.as_deref(), Some("[1, \"x\"]"));
+    }
+
+    #[test]
+    fn non_plain_groups_are_written_once() {
+        let t = "[gd_scene format=3]\n\n[node name=\"A\" type=\"Node\" groups=[&\"x\"]]\n";
+        let d = parse(t).unwrap();
+        let out = serialize(&d);
+        assert_eq!(out.matches("groups=").count(), 1, "{out}");
+        assert_eq!(out, t);
     }
 
     #[test]

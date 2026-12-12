@@ -72,4 +72,30 @@ void main() {
       expect(age(-500).unit, BlameAgeUnit.now);
     });
   });
+
+  group('blameAge', () {
+    test('360 to 364 days are 11 months, not 12', () {
+      final now = DateTime.utc(2026, 12, 1);
+      final at = now.millisecondsSinceEpoch ~/ 1000;
+      expect(blameAge(at - 360 * 86400, now), (unit: BlameAgeUnit.months, count: 11));
+      expect(blameAge(at - 364 * 86400, now), (unit: BlameAgeUnit.months, count: 11));
+      expect(blameAge(at - 365 * 86400, now), (unit: BlameAgeUnit.years, count: 1));
+    });
+  });
+
+  group('parseGitAge', () {
+    test('reads the English text git prints', () {
+      expect(parseGitAge('3 days ago'), (unit: BlameAgeUnit.days, count: 3));
+      expect(parseGitAge('1 hour ago'), (unit: BlameAgeUnit.hours, count: 1));
+      expect(parseGitAge('30 seconds ago'), (unit: BlameAgeUnit.now, count: 0));
+      expect(parseGitAge('1 year, 2 months ago'), (unit: BlameAgeUnit.years, count: 1));
+      expect(parseGitAge('2 weeks ago'), (unit: BlameAgeUnit.days, count: 14));
+      expect(parseGitAge('6 weeks ago'), (unit: BlameAgeUnit.months, count: 1));
+    });
+
+    test('leaves anything else alone', () {
+      expect(parseGitAge('vor 3 Tagen'), isNull);
+      expect(parseGitAge('today'), isNull);
+    });
+  });
 }

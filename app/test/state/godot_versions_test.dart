@@ -179,11 +179,17 @@ void main() {
       ),
     );
     await settle();
-    expect(handle.state.downloads['4.4-stable'], const DownloadState(tag: '4.4-stable', downloaded: 5, total: 10, status: DownloadStatus.downloading));
+    expect(
+      handle.state.downloads['4.4-stable'],
+      const DownloadState(tag: '4.4-stable', downloaded: 5, total: 10, status: DownloadStatus.downloading),
+    );
 
     rust.emit(event(AppEventKind.godotDownloadQueued, text: '4.4-stable'));
     await settle();
-    expect(handle.state.downloads['4.4-stable'], const DownloadState(tag: '4.4-stable', downloaded: 5, total: 10, status: DownloadStatus.queued));
+    expect(
+      handle.state.downloads['4.4-stable'],
+      const DownloadState(tag: '4.4-stable', downloaded: 5, total: 10, status: DownloadStatus.queued),
+    );
 
     rust.emit(event(AppEventKind.godotDownloadPaused, text: '4.4-stable'));
     rust.emit(event(AppEventKind.godotDownloadPaused, text: 'unknown'));
@@ -196,7 +202,12 @@ void main() {
     expect(handle.state.downloads, isEmpty);
 
     rust.emit(event(AppEventKind.godotDownloadQueued, text: '4.5-beta1'));
-    rust.emit(event(AppEventKind.godotDownloadError, failure: const DownloadFailure(tag: '4.5-beta1', message: 'checksum')));
+    rust.emit(
+      event(
+        AppEventKind.godotDownloadError,
+        failure: const DownloadFailure(tag: '4.5-beta1', message: 'checksum'),
+      ),
+    );
     await settle();
     expect(handle.state.downloads, isEmpty);
     expect(handle.state.downloadError?.message, 'checksum');
@@ -248,10 +259,61 @@ void main() {
     expect(handle.state.downloadError, isNull);
     expect(calls.last, 'download:4.3-stable:Godot_v4.3-stable_win64.zip');
 
-    rust.emit(event(AppEventKind.godotDownloadError, failure: const DownloadFailure(tag: '4.3-stable', message: 'disk')));
+    rust.emit(
+      event(
+        AppEventKind.godotDownloadError,
+        failure: const DownloadFailure(tag: '4.3-stable', message: 'disk'),
+      ),
+    );
     await settle();
     expect(handle.state.downloadError?.assetName, 'Godot_v4.3-stable_win64.zip');
     expect(handle.state.downloadError?.url, 'https://x/std');
+  });
+
+  test('a download already in flight is not queued twice and its parameters are dropped when it ends', () async {
+    final calls2 = <String>[];
+    rust.on('crateApiGodotVersionsDownloadGodotVersion', ({
+      required String tag,
+      required String assetName,
+      required String downloadUrl,
+    }) async {
+      calls2.add(tag);
+    });
+    final handle = start();
+    await settle();
+
+    await handle.notifier.download('4.4-stable', 'Godot_v4.4-stable_win64.zip', 'https://x/std');
+    await handle.notifier.download('4.4-stable', 'Godot_v4.4-stable_win64.zip', 'https://x/std');
+    expect(calls2, ['4.4-stable']);
+
+    rust.emit(event(AppEventKind.godotDownloadComplete, text: '4.4-stable'));
+    await settle();
+    expect(handle.state.downloads, isEmpty);
+    await handle.notifier.download('4.4-stable', 'Godot_v4.4-stable_win64.zip', 'https://x/std');
+    expect(calls2, ['4.4-stable', '4.4-stable']);
+  });
+
+  test('switching the release source clears the previous list and a failing installed scan still refreshes current', () async {
+    final handle = start();
+    await settle();
+    expect(handle.state.available.single.tag, 'gh-4.4');
+    final pending = handle.notifier.refreshAvailable(VersionSource.archive);
+    expect(handle.state.available, isEmpty);
+    await pending;
+    expect(handle.state.available.single.tag, 'ar-3.6');
+
+    rust.on(_installed, () async => throw StateError('scan failed'));
+    final currentCalls = rust.callCount(_current);
+    await expectLater(handle.notifier.refreshInstalled(), throwsStateError);
+    expect(rust.callCount(_current), greaterThan(currentCalls));
+  });
+
+  test('prerelease tags are matched as whole words', () {
+    expect(isPrereleaseTag('4.4-beta1'), isTrue);
+    expect(isPrereleaseTag('4.4-rc2'), isTrue);
+    expect(isPrereleaseTag('4.4-dev3'), isTrue);
+    expect(isPrereleaseTag('4.3-stable'), isFalse);
+    expect(isPrereleaseTag('4.3-source'), isFalse);
   });
 
   test('downloads use mise when use_mise is on and mise is available, except for prereleases and mono builds', () async {
@@ -331,7 +393,10 @@ void main() {
       return AliasBatchResult(created: [for (final entry in entries) alias(entry.name)], skipped: const []);
     });
     rust.on('crateApiCurrentVersionDeleteVersionAlias', ({required String name}) async {
-      serverAliases = [for (final a in serverAliases) if (a.name != name) a];
+      serverAliases = [
+        for (final a in serverAliases)
+          if (a.name != name) a,
+      ];
     });
     serverInstalled = [installed('4.3-stable'), installed('4.4-stable', managedBy: 'mise')];
     final handle = start();

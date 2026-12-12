@@ -7,6 +7,7 @@ import '../../logic/settings_copy.dart';
 import '../../state/settings.dart';
 import '../../ui/controls/text_input.dart';
 import '../../ui/controls/toggle.dart';
+import '../../ui/core/interaction.dart';
 import '../../ui/core/tooltip.dart';
 import '../settings_parts.dart';
 import 'git_accounts_section.dart';
@@ -58,15 +59,23 @@ class _InfoTitle extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: theme.space(2),
       children: [
-        Text(
-          title,
-          style: theme.text(size: GhTextSize.sm, weight: GhWeight.medium, color: theme.ink),
+        Flexible(
+          child: Text(
+            title,
+            style: theme.text(size: GhTextSize.sm, weight: GhWeight.medium, color: theme.ink),
+          ),
         ),
+        // focusable so keyboard users reach the tooltip, which opens on focus
         GhTooltip(
           message: info,
-          child: Semantics(
-            label: info,
-            child: GhIcon(GhIcons.info, size: theme.space(3.5), color: theme.mutedText(0.7)),
+          child: GhPressable(
+            onPressed: () {},
+            semanticLabel: info,
+            borderRadius: BorderRadius.circular(999),
+            builder: (context, states) => Padding(
+              padding: EdgeInsets.all(theme.space(0.5)),
+              child: GhIcon(GhIcons.info, size: theme.space(3.5), color: states.active ? theme.ink : theme.mutedText(0.7)),
+            ),
           ),
         ),
       ],
@@ -118,7 +127,7 @@ class _PrecommitCommand extends ConsumerStatefulWidget {
 
 class _PrecommitCommandState extends ConsumerState<_PrecommitCommand> {
   final _controller = TextEditingController();
-  bool _loaded = false;
+  String? _synced;
 
   @override
   void dispose() {
@@ -129,6 +138,8 @@ class _PrecommitCommandState extends ConsumerState<_PrecommitCommand> {
   void _commit() {
     final value = _controller.text.trim();
     if (value != _controller.text) _controller.text = value;
+    if (value == (ref.read(settingsProvider).value?.gitPrecommitCommand ?? value)) return;
+    _synced = value;
     saveSettings(ref, (s) => copySettings(s, gitPrecommitCommand: value)).ignore();
   }
 
@@ -136,9 +147,10 @@ class _PrecommitCommandState extends ConsumerState<_PrecommitCommand> {
   Widget build(BuildContext context) {
     final theme = GhTheme.of(context);
     final settings = ref.watch(settingsProvider).value;
-    if (!_loaded && settings != null) {
-      _loaded = true;
-      _controller.text = settings.gitPrecommitCommand;
+    if (settings != null && settings.gitPrecommitCommand != _synced) {
+      // follow changes from outside (import, reset) unless the user has unsaved text
+      if (_synced == null || _controller.text.trim() == _synced) _controller.text = settings.gitPrecommitCommand;
+      _synced = settings.gitPrecommitCommand;
     }
     return SettingsSubsection(
       id: 'git-precommit-command',

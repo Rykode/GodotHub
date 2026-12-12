@@ -5,11 +5,14 @@ import '../api/projects.dart';
 import 'project_resolution_epoch.dart';
 
 final Map<String, int> _sizes = {};
+final Map<String, DateTime> _sizeAt = {};
+const Duration _sizeTtl = Duration(minutes: 10);
 final Map<String, Future<int>> _sizeRequests = {};
 
 @visibleForTesting
 void debugResetProjectTileSizes() {
   _sizes.clear();
+  _sizeAt.clear();
   _sizeRequests.clear();
 }
 
@@ -66,11 +69,13 @@ class ProjectTileDataNotifier extends Notifier<ProjectTileData> {
     if (!request.preview) {
       ProjectsApi.getIcon(path).then((value) => apply((s) => s.copyWith(icon: () => value))).ignore();
       ProjectsApi.getName(path).then((value) => apply((s) => s.copyWith(name: () => value))).ignore();
-      if (request.showSize && !_sizes.containsKey(sizeKey)) {
+      final stale = _sizeAt[sizeKey]?.add(_sizeTtl).isBefore(DateTime.now()) ?? false;
+      if (request.showSize && (!_sizes.containsKey(sizeKey) || stale)) {
         final pending = _sizeRequests[sizeKey] ??= Future<int>.sync(() async {
           final info = await ProjectsApi.getSize(path);
           final total = info.totalSize.toInt();
           _sizes[sizeKey] = total;
+          _sizeAt[sizeKey] = DateTime.now();
           _sizeRequests.remove(sizeKey);
           return total;
         });

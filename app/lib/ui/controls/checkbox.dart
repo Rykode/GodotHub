@@ -55,7 +55,7 @@ class GhCheckbox extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _CheckBoxSquare(active: active, indeterminate: indeterminate),
+                _CheckBoxSquare(active: active, indeterminate: indeterminate, disabled: states.disabled),
                 if (child != null) ...[
                   SizedBox(width: theme.space(2.5)),
                   Flexible(
@@ -76,10 +76,11 @@ class GhCheckbox extends StatelessWidget {
 }
 
 class _CheckBoxSquare extends StatefulWidget {
-  const _CheckBoxSquare({required this.active, required this.indeterminate});
+  const _CheckBoxSquare({required this.active, required this.indeterminate, required this.disabled});
 
   final bool active;
   final bool indeterminate;
+  final bool disabled;
 
   @override
   State<_CheckBoxSquare> createState() => _CheckBoxSquareState();
@@ -92,7 +93,7 @@ class _CheckBoxSquareState extends State<_CheckBoxSquare> {
   Widget build(BuildContext context) {
     final theme = GhTheme.of(context);
     final forcedHover = GhForcedStates.maybeOf(context)?.hovered ?? false;
-    final hovered = _hovered || forcedHover;
+    final hovered = !widget.disabled && (_hovered || forcedHover);
     final active = widget.active;
     final size = theme.space(4);
     final border = active ? theme.accentDim : (hovered ? theme.accentDim : theme.line);

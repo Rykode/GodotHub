@@ -445,5 +445,31 @@ void main() {
       expect(find.text(g('rebase_in_progress')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('during a rebase Use ours keeps your own commit, which git calls theirs', (tester) async {
+      final repo = repoWith()
+        ..operation = OperationState.rebasing
+        ..merging = true
+        ..conflicts = ['a.gd'];
+      await pump(tester, repo);
+      await tester.tap(find.text(g('use_ours')));
+      await base.settle(tester, 4);
+      expect(repo.calls, contains('theirs:a.gd'));
+      expect(repo.calls, isNot(contains('ours:a.gd')));
+      await base.drainToasts(tester);
+      await tester.tap(find.text(g('use_theirs')));
+      await base.settle(tester, 4);
+      expect(repo.calls, contains('ours:a.gd'));
+      await base.drainToasts(tester);
+    });
+
+    testWidgets('a merge says what to do once every conflict is resolved', (tester) async {
+      final repo = repoWith()
+        ..operation = OperationState.merging
+        ..merging = true
+        ..conflicts = [];
+      await pump(tester, repo);
+      expect(find.byKey(const ValueKey('git-merge-resolved-hint')), findsOneWidget);
+    });
   });
 }

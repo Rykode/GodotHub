@@ -12,6 +12,7 @@ import '../ui/core/i18n.dart';
 import '../ui/core/tooltip.dart';
 import '../ui/reusables/state_panel.dart';
 import 'diff_body.dart';
+import 'git_controller.dart' show isConflictedStatus;
 import '../logic/asset_header.dart';
 import 'asset_preview.dart';
 import 'git_actions.dart';
@@ -360,10 +361,11 @@ class _GitDiffPaneState extends State<GitDiffPane> {
     final status = file.status.trim();
     final raw = status.isEmpty ? ' ' : status[status.length - 1];
     final shown = file.status.length > 1 ? file.status[widget.staged ? 0 : 1] : raw;
-    final ch = shown == '?' ? 'U' : (shown == ' ' ? raw : shown);
+    final ch = isConflictedStatus(file.status) ? 'U' : (shown == ' ' ? raw : shown);
     final color = switch (ch) {
       'A' => theme.mintText,
       'D' => theme.dangerText,
+      'U' => theme.dangerText,
       'M' => theme.amberText,
       _ => theme.mutedText(0.6),
     };

@@ -142,6 +142,10 @@ pub fn validate_alias_name(name: &str) -> Result<String, String> {
     if lower == PIN_ALIAS_NAME.to_lowercase() {
         return Err("\"Godot\" is reserved for the current version pin".into());
     }
+    // The CLI shim shares this folder, so an alias of the same name would replace it.
+    if lower.split('.').next() == Some(crate::APP.cli_shim_name.to_lowercase().as_str()) {
+        return Err("That name is reserved for the command line tool".into());
+    }
     if lower.ends_with(".exe") || lower.ends_with(".cmd") {
         return Err("Alias name can't end with .exe or .cmd".into());
     }
@@ -233,7 +237,10 @@ pub fn read_current_tag_at(base: &Path) -> Option<String> {
 
 #[cfg(any(target_os = "windows", test))]
 pub fn shim_script(target: &Path) -> String {
-    format!("@echo off\r\nchcp 65001 >nul\r\n\"{}\" %*\r\n", target.display())
+    format!(
+        "@echo off\r\nsetlocal\r\nfor /f \"tokens=2 delims=:.\" %%a in ('chcp') do set \"GH_CP=%%a\"\r\nchcp 65001 >nul\r\n\"{}\" %*\r\nset \"GH_EXIT=%errorlevel%\"\r\nchcp %GH_CP% >nul\r\nexit /b %GH_EXIT%\r\n",
+        target.display()
+    )
 }
 
 fn remove_existing_aliases(dir: &Path) {
@@ -300,9 +307,17 @@ fn activate(app: &AppHandle, tag: &str) -> Result<CurrentVersionInfo, String> {
     }
 
     let dir = aliases_dir(app);
+    // Build the new alias under a temporary name first so a failure leaves the old one working.
+    let staged_name = format!(".new-{}", alias_file_name());
+    let (method, staged) = create_alias(&target, &dir.join(&staged_name), version.is_mono)?;
+    let staged_file = staged.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let final_path = dir.join(staged_file.trim_start_matches(".new-"));
     remove_existing_aliases(&dir);
-    let (method, alias_path) =
-        create_alias(&target, &dir.join(alias_file_name()), version.is_mono)?;
+    if let Err(e) = fs::rename(&staged, &final_path) {
+        let _ = fs::remove_file(&staged);
+        return Err(e.to_string());
+    }
+    let alias_path = final_path;
 
     let state = CurrentVersionState {
         tag: Some(tag.to_string()),
@@ -381,21 +396,21 @@ pub fn list_named_aliases(app: &AppHandle) -> VersionAliases {
     let list = crate::godot_versions::read_registry(app);
     let mut state = read_aliases(app);
     let mut aliases = Vec::new();
-    let mut changed = false;
+    let mut dropped: Vec<String> = Vec::new();
 
     for alias in &state.aliases {
         let Some(version) = list.iter().find(|v| v.tag == alias.tag) else {
-            changed = true;
+            dropped.push(alias.name.clone());
             continue;
         };
         let target = PathBuf::from(&version.executable_path);
+        // Not visible right now (unplugged drive): hidden, but the alias is kept for when it returns.
         if !target.is_file() {
-            changed = true;
             continue;
         }
 
         let Some(path) = existing_alias_path(&dir, &alias.name) else {
-            changed = true;
+            dropped.push(alias.name.clone());
             continue;
         };
         let path = if alias_is_usable(&path, version.is_mono) {
@@ -407,7 +422,7 @@ pub fn list_named_aliases(app: &AppHandle) -> VersionAliases {
                 &dir.join(alias_file_name_for(&alias.name)),
                 version.is_mono,
             ) else {
-                changed = true;
+                dropped.push(alias.name.clone());
                 continue;
             };
             repaired
@@ -423,10 +438,8 @@ pub fn list_named_aliases(app: &AppHandle) -> VersionAliases {
         });
     }
 
-    if changed {
-        state
-            .aliases
-            .retain(|alias| aliases.iter().any(|a| a.name == alias.name));
+    if !dropped.is_empty() {
+        state.aliases.retain(|alias| !dropped.contains(&alias.name));
         let _ = write_aliases(app, &state);
     }
 
@@ -479,8 +492,8 @@ pub fn get_current_version(app: AppHandle) -> Option<CurrentVersionInfo> {
         return None;
     };
     let target = PathBuf::from(&version.executable_path);
+    // An executable that is merely not visible (unplugged drive) must not reset the current version.
     if !target.is_file() {
-        let _ = clear(&app);
         return None;
     }
 

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/asset_library.dart';
 import '../api/opener.dart';
 import '../design/design.dart';
+import '../logic/friendly_error.dart';
 import '../projects/project_tile.dart' show formatProjectSize;
 import '../src/rust/api/types.dart';
 import '../state/asset_prefs.dart';
@@ -101,7 +102,7 @@ class _AssetDetailModalState extends ConsumerState<AssetDetailModal> {
           ]);
       });
     } catch (e) {
-      if (mounted) setState(() => _filesError = '$e');
+      if (mounted) setState(() => _filesError = friendlyError(e));
     } finally {
       if (mounted) setState(() => _loadingFiles = false);
     }
@@ -121,7 +122,7 @@ class _AssetDetailModalState extends ConsumerState<AssetDetailModal> {
       await installations.refresh();
       ghToasts.pushToast(GhToastType.success, ghTr('asset_updated_toast', args: {'title': _asset.title, 'project': install.projectName}));
     } catch (e) {
-      ghToasts.pushToast(GhToastType.error, ghTr('asset_update_failed', args: {'error': '$e'}));
+      ghToasts.pushToast(GhToastType.error, ghTr('asset_update_failed', args: {'error': friendlyError(e)}));
     } finally {
       if (mounted) setState(() => _updating.remove(key));
     }
@@ -131,7 +132,7 @@ class _AssetDetailModalState extends ConsumerState<AssetDetailModal> {
     try {
       await ref.read(assetPrefsProvider.notifier).setFavorite(_asset, favorite);
     } catch (e) {
-      ghToasts.pushToast(GhToastType.error, '$e');
+      ghToasts.pushToast(GhToastType.error, friendlyError(e));
     }
   }
 
@@ -142,11 +143,11 @@ class _AssetDetailModalState extends ConsumerState<AssetDetailModal> {
       await prefs.setHidden(_asset.assetId, _asset.title, true);
       ghToasts.pushToast(GhToastType.info, ghTr('asset_hidden_toast', args: {'title': _asset.title}));
     } catch (e) {
-      ghToasts.pushToast(GhToastType.error, '$e');
+      ghToasts.pushToast(GhToastType.error, friendlyError(e));
     }
   }
 
-  void _open(String url) => OpenerApi.openUrl(url).catchError((Object e) => ghToasts.pushToast(GhToastType.error, '$e'));
+  void _open(String url) => OpenerApi.openUrl(url).catchError((Object e) => ghToasts.pushToast(GhToastType.error, friendlyError(e)));
 
   @override
   Widget build(BuildContext context) {
@@ -208,7 +209,7 @@ class _AssetDetailModalState extends ConsumerState<AssetDetailModal> {
               _ when snapshot.hasError => GhStatePanel.error(
                 compact: true,
                 title: ghTr('asset_info_error'),
-                message: '${snapshot.error}',
+                message: friendlyError(snapshot.error!),
                 onRetry: () => setState(() => _info = _fetchInfo()),
               ),
               _ when info == null => GhStatePanel.loading(compact: true, title: ghTr('loading')),
@@ -261,7 +262,8 @@ class _AssetDetailModalState extends ConsumerState<AssetDetailModal> {
         if (info.version.isNotEmpty) GhBadge(label: info.version, mono: true, tone: GhTone.accent),
         if (asset.godotVersion.isNotEmpty) GhBadge(label: 'Godot ${asset.godotVersion}', mono: true),
         if (info.license.isNotEmpty) GhBadge(label: info.license, mono: true),
-        if (asset.supportLevel.isNotEmpty) GhBadge(label: asset.supportLevel, tone: assetSupportTone(asset.supportLevel)),
+        if (asset.supportLevel.isNotEmpty)
+          GhBadge(label: assetSupportLabel(asset.supportLevel), tone: assetSupportTone(asset.supportLevel)),
         if (rating != null && rating > 0) GhBadge(label: formatAssetRating(rating), icon: GhIcons.star, tone: GhTone.amber),
         if (info.paid) GhBadge(label: ghTr('asset_paid'), tone: GhTone.amber),
       ],
@@ -645,7 +647,7 @@ class HiddenAssetsModal extends ConsumerWidget {
       try {
         await ref.read(assetPrefsProvider.notifier).setHidden(asset.assetId, asset.title, false);
       } catch (e) {
-        ghToasts.pushToast(GhToastType.error, '$e');
+        ghToasts.pushToast(GhToastType.error, friendlyError(e));
       }
     }
 

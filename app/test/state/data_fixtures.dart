@@ -14,29 +14,23 @@ Workspace workspace(String id, {String name = 'Workspace'}) =>
 WorkspacesState workspacesState(String activeId, [List<String> ids = const ['w1', 'w2']]) =>
     WorkspacesState(workspaces: [for (final id in ids) workspace(id)], activeId: activeId);
 
-Project project(
-  String id, {
-  String? name,
-  String? category,
-  bool pinned = false,
-  int sortOrder = 0,
-  List<String> tags = const [],
-}) => Project(
-  id: id,
-  name: name ?? 'Project $id',
-  path: '/projects/$id',
-  godotVersion: '4.3-stable',
-  createdAt: '2026-01-01T00:00:00Z',
-  category: category,
-  pinned: pinned,
-  sortOrder: sortOrder,
-  launchArguments: '',
-  tags: tags,
-  totalTimeSeconds: BigInt.zero,
-  timeTodaySeconds: BigInt.zero,
-  timeWeekSeconds: BigInt.zero,
-  missing: false,
-);
+Project project(String id, {String? name, String? category, bool pinned = false, int sortOrder = 0, List<String> tags = const []}) =>
+    Project(
+      id: id,
+      name: name ?? 'Project $id',
+      path: '/projects/$id',
+      godotVersion: '4.3-stable',
+      createdAt: '2026-01-01T00:00:00Z',
+      category: category,
+      pinned: pinned,
+      sortOrder: sortOrder,
+      launchArguments: '',
+      tags: tags,
+      totalTimeSeconds: BigInt.zero,
+      timeTodaySeconds: BigInt.zero,
+      timeWeekSeconds: BigInt.zero,
+      missing: false,
+    );
 
 Category category(String id, {int sortOrder = 0, bool hidden = false}) =>
     Category(id: id, name: 'Category $id', sortOrder: sortOrder, color: '#ffffff', hidden: hidden, folders: const []);

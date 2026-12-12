@@ -46,7 +46,9 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: c,
-        child: MaterialApp(home: Scaffold(body: TextField(focusNode: search.focusNode))),
+        child: MaterialApp(
+          home: Scaffold(body: TextField(focusNode: search.focusNode)),
+        ),
       ),
     );
     search.setQuery('motion');

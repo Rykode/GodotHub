@@ -61,17 +61,22 @@ void main() {
   test('create, rename, restyle and delete apply the returned state', () async {
     final order = <String>[];
     rust.on('crateApiWorkspaceListWorkspaces', () async => workspacesState('w1'));
-    rust.on(
-      'crateApiWorkspaceCreateWorkspace',
-      ({required String name, required String icon, required String color, String? copySettingsFrom}) async {
-        order.add('create:$name:$copySettingsFrom');
-        return workspacesState('w3', ['w1', 'w2', 'w3']);
-      },
-    );
+    rust.on('crateApiWorkspaceCreateWorkspace', ({
+      required String name,
+      required String icon,
+      required String color,
+      String? copySettingsFrom,
+    }) async {
+      order.add('create:$name:$copySettingsFrom');
+      return workspacesState('w3', ['w1', 'w2', 'w3']);
+    });
     rust.on('crateApiWorkspaceUpdateWorkspace', ({required String id, String? name, String? icon, String? color}) async {
       order.add('update:$id:$name:$icon:$color');
       return WorkspacesState(
-        workspaces: [workspace('w1', name: name ?? 'Workspace'), workspace('w2')],
+        workspaces: [
+          workspace('w1', name: name ?? 'Workspace'),
+          workspace('w2'),
+        ],
         activeId: 'w1',
       );
     });
@@ -96,14 +101,7 @@ void main() {
     await notifier.deleteWorkspace('w2');
     expect(container.read(workspacesProvider).workspaces.map((w) => w.id), ['w1']);
 
-    expect(order, [
-      'flush',
-      'create:Next:w1',
-      'update:w1:Renamed:null:null',
-      'update:w1:null:gamepad:#fff',
-      'flush',
-      'delete:w2',
-    ]);
+    expect(order, ['flush', 'create:Next:w1', 'update:w1:Renamed:null:null', 'update:w1:null:gamepad:#fff', 'flush', 'delete:w2']);
   });
 
   test('refresh reloads the list', () async {

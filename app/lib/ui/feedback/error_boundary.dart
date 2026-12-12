@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 
 import '../../api/api.dart';
 import '../../api/diagnostics.dart';
@@ -177,52 +178,95 @@ class GhAppErrorScreen extends StatelessWidget {
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 12,
-              children: [
-                Text(
-                  ghTr('app_error_title'),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: _ink, decoration: TextDecoration.none),
-                ),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 480),
-                  child: Text(
-                    ghTr('app_error_desc'),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 13, color: _muted, decoration: TextDecoration.none),
-                  ),
-                ),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 560),
-                  child: Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(color: _panel, borderRadius: BorderRadius.circular(10)),
+            child: Semantics(
+              container: true,
+              liveRegion: true,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 12,
+                children: [
+                  Semantics(
+                    header: true,
                     child: Text(
-                      message,
-                      style: const TextStyle(fontSize: 11, color: _danger, fontFamily: 'monospace', decoration: TextDecoration.none),
+                      ghTr('app_error_title'),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: _ink, decoration: TextDecoration.none),
                     ),
                   ),
-                ),
-                GestureDetector(
-                  onTap: () => Api.relaunch().ignore(),
-                  child: MouseRegion(
-                    cursor: SystemMouseCursors.click,
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 480),
+                    child: Text(
+                      ghTr('app_error_desc'),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 13, color: _muted, decoration: TextDecoration.none),
+                    ),
+                  ),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 560),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
-                      decoration: BoxDecoration(
-                        border: Border.all(color: _border),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(color: _panel, borderRadius: BorderRadius.circular(10)),
                       child: Text(
-                        ghTr('reload'),
-                        style: const TextStyle(fontSize: 13, color: _ink, decoration: TextDecoration.none),
+                        message,
+                        style: TextStyle(fontSize: 11, color: _danger, fontFamily: GhFonts.mono, decoration: TextDecoration.none),
                       ),
                     ),
                   ),
-                ),
-              ],
+                  const _ReloadButton(),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReloadButton extends StatefulWidget {
+  const _ReloadButton();
+
+  @override
+  State<_ReloadButton> createState() => _ReloadButtonState();
+}
+
+class _ReloadButtonState extends State<_ReloadButton> {
+  bool _focused = false;
+
+  void _reload() => Api.relaunch().ignore();
+
+  @override
+  Widget build(BuildContext context) {
+    final label = ghTr('reload');
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      onTap: _reload,
+      child: Focus(
+        autofocus: true,
+        onFocusChange: (value) => setState(() => _focused = value),
+        onKeyEvent: (node, event) {
+          if (event is KeyDownEvent && (event.logicalKey == LogicalKeyboardKey.enter || event.logicalKey == LogicalKeyboardKey.space)) {
+            _reload();
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: GestureDetector(
+          onTap: _reload,
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+              decoration: BoxDecoration(
+                border: Border.all(color: _focused ? GhAppErrorScreen._ink : GhAppErrorScreen._border, width: _focused ? 2 : 1),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                label,
+                style: const TextStyle(fontSize: 13, color: GhAppErrorScreen._ink, decoration: TextDecoration.none),
+              ),
             ),
           ),
         ),

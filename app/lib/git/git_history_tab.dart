@@ -128,13 +128,28 @@ class _GitHistoryTabState extends State<GitHistoryTab> {
               ? _panel(theme, GhStatePanel.empty(title: ghTr('git:no_commits_found'), icon: GhIcons.search, compact: true))
               : GhScrollView(
                   padding: EdgeInsetsDirectional.fromSTEB(theme.space(2), theme.space(1), theme.space(2), theme.space(2)),
-                  child: CommitGraph(
-                    commits: commits,
-                    refs: git.refsByHash,
-                    remoteUrl: git.remotes.firstOrNull?.webUrl,
-                    onOpenDetails: widget.onOpenCommit,
-                    trailing: (commit) => CommitPlaytimeChip(resolver: playtime, hash: commit.hash),
-                    menuItems: (commit) => gitCommitMenuItems(context, git, commit, historyReachable: widget.historyReachable),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      CommitGraph(
+                        commits: commits,
+                        refs: git.refsByHash,
+                        remoteUrl: git.remotes.firstOrNull?.webUrl,
+                        onOpenDetails: widget.onOpenCommit,
+                        trailing: (commit) => CommitPlaytimeChip(resolver: playtime, hash: commit.hash),
+                        menuItems: (commit) => gitCommitMenuItems(context, git, commit, historyReachable: widget.historyReachable),
+                      ),
+                      if (git.commits.length >= gitHistoryLimit && _query.text.trim().isEmpty)
+                        Padding(
+                          key: const ValueKey('git-history-cap'),
+                          padding: EdgeInsets.symmetric(horizontal: theme.space(3), vertical: theme.space(2.5)),
+                          child: Text(
+                            ghTr('git:history_capped', args: {'count': gitHistoryLimit}),
+                            textAlign: TextAlign.center,
+                            style: theme.text(size: GhTextSize.x3s, color: theme.mutedText(0.6)),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
         ),

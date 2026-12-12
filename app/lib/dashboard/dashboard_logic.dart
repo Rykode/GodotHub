@@ -37,9 +37,8 @@ String activityLabel(ActivityRange range, String key, LastOpenedTimeFormat timeF
   if (range == ActivityRange.daily) {
     final hour = key.length >= 13 ? int.tryParse(key.substring(11, 13)) ?? 0 : 0;
     if (timeFormat == LastOpenedTimeFormat.h24) return hour.toString().padLeft(2, '0');
-    final suffix = hour >= 12 ? 'p' : 'a';
-    final h12 = hour % 12 == 0 ? 12 : hour % 12;
-    return '$h12$suffix';
+    final text = formatLocaleDateTime(DateTime(2026, 1, 5, hour), const GhDateFormatOptions(hour: GhDatePart.numeric));
+    return text.replaceAll(RegExp(r'[\s\u00a0\u202f]+'), '');
   }
   final date = _keyDate(key);
   if (date == null) return key;
@@ -78,7 +77,13 @@ int? monthDeltaPercent(TimeInsights? insights) {
   return ((insights.thisMonthSeconds.toDouble() - last) / last * 100 + 0.5).floor();
 }
 
+/// First [max] code points, so an emoji (surrogate pair) is never cut in half.
+String clipRunes(String text, int max) {
+  final runes = text.runes;
+  return runes.length > max ? String.fromCharCodes(runes.take(max)) : text;
+}
+
 String dashboardDisplayName(String? customName, String? osName) {
   final name = (customName?.isNotEmpty ?? false) ? customName! : (osName ?? '');
-  return name.length > 40 ? name.substring(0, 40) : name;
+  return clipRunes(name, 40);
 }

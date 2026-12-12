@@ -68,6 +68,7 @@ class _Translations$changelog$vi_VN extends Translations$changelog$en_US {
 	@override String get fixed => 'Đã được sửa';
 	@override String get improved => 'Đã được cải thiện';
 	@override String get changelog_load_failed => 'Couldn\'t load the changelog';
+	@override String get migration_title => 'Moved to Flutter';
 }
 
 // Path: common
@@ -199,6 +200,7 @@ class _Translations$common$vi_VN extends Translations$common$en_US {
 	@override String get play_project => 'Play';
 	@override String get play_project_tooltip => 'Play the game without opening editor';
 	@override String get no_version_selected => 'Chưa chọn phiên bản';
+	@override String get version_not_installed => 'Godot {{version}} is not installed';
 	@override String get open_with_console => 'Mở kèm Console';
 	@override String get open_folder => 'Mở thư mục';
 	@override String get open_in_ide => 'Mở trong IDE';
@@ -439,6 +441,11 @@ class _Translations$common$vi_VN extends Translations$common$en_US {
 	@override String get asset_prev_page => 'Trang trước';
 	@override String get asset_next_page => 'Trang sau';
 	@override String get asset_page_x_of_y => 'Trang {{page}} / {{total}}';
+	@override String get asset_support_official => 'Official';
+	@override String get asset_support_featured => 'Featured';
+	@override String get asset_support_community => 'Community';
+	@override String get asset_support_testing => 'Testing';
+	@override String get asset_install_busy => 'Another install is still running';
 	@override String template_your_templates({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('vi'))(count,
 		other: 'Templates',
 	);
@@ -1108,6 +1115,108 @@ class _Translations$common$vi_VN extends Translations$common$en_US {
 	@override String get asset_store_license_za => 'License (Z to A)';
 	@override String get templates_asset_library_btn => 'Asset Library';
 	@override String get kanban_resize_columns => 'Drag to resize columns';
+	@override String get tray_show => 'Show GOLEM';
+	@override String get tray_recent => 'Open Recent';
+	@override String get tray_no_recent => 'No recent projects';
+	@override String get tray_quit => 'Quit';
+	@override String get sidebar_menu_title => 'The Menu';
+	@override String get dismiss_survey => 'Dismiss survey';
+	@override String get dismiss_announcement => 'Dismiss GOLEM announcement';
+	@override String get color_picker_saturation_value => 'Saturation and brightness';
+	@override String get color_picker_hue => 'Hue';
+	@override String get color_hex_label => 'Color {{hex}}';
+	@override String get workspace_icon_briefcase => 'briefcase';
+	@override String get workspace_icon_house => 'house';
+	@override String get workspace_icon_user => 'user';
+	@override String get workspace_icon_code => 'code';
+	@override String get workspace_icon_gamepad => 'gamepad';
+	@override String get workspace_icon_palette => 'palette';
+	@override String get workspace_icon_graduation_cap => 'graduation cap';
+	@override String get workspace_icon_rocket => 'rocket';
+	@override String get workspace_icon_flask => 'flask';
+	@override String get workspace_icon_heart => 'heart';
+	@override String get workspace_icon_dumbbell => 'dumbbell';
+	@override String get workspace_icon_book => 'book';
+	@override String get workspace_icon_star => 'star';
+	@override String get workspace_icon_bell => 'bell';
+	@override String get workspace_icon_pin => 'pin';
+	@override String get workspace_icon_lock => 'lock';
+	@override String get workspace_icon_eye => 'eye';
+	@override String get workspace_icon_key => 'key';
+	@override String get workspace_icon_shield => 'shield';
+	@override String get workspace_icon_flag => 'flag';
+	@override String get workspace_icon_lightbulb => 'lightbulb';
+	@override String get workspace_icon_gift => 'gift';
+	@override String get workspace_icon_calendar => 'calendar';
+	@override String get workspace_icon_chart_bar => 'chart bar';
+	@override String get workspace_icon_wallet => 'wallet';
+	@override String get workspace_icon_cart => 'cart';
+	@override String get workspace_icon_store => 'store';
+	@override String get workspace_icon_target => 'target';
+	@override String get workspace_icon_trophy => 'trophy';
+	@override String get workspace_icon_medal => 'medal';
+	@override String get workspace_icon_crown => 'crown';
+	@override String get workspace_icon_book_open => 'book open';
+	@override String get workspace_icon_pencil => 'pencil';
+	@override String get workspace_icon_clock => 'clock';
+	@override String get workspace_icon_stopwatch => 'stopwatch';
+	@override String get workspace_icon_terminal => 'terminal';
+	@override String get workspace_icon_git_branch => 'git branch';
+	@override String get workspace_icon_bug => 'bug';
+	@override String get workspace_icon_gear => 'gear';
+	@override String get workspace_icon_monitor => 'monitor';
+	@override String get workspace_icon_hard_drive => 'hard drive';
+	@override String get workspace_icon_laptop => 'laptop';
+	@override String get workspace_icon_phone => 'phone';
+	@override String get workspace_icon_chip => 'chip';
+	@override String get workspace_icon_database => 'database';
+	@override String get workspace_icon_server => 'server';
+	@override String get workspace_icon_cloud => 'cloud';
+	@override String get workspace_icon_globe => 'globe';
+	@override String get workspace_icon_robot => 'robot';
+	@override String get workspace_icon_puzzle => 'puzzle';
+	@override String get workspace_icon_cube => 'cube';
+	@override String get workspace_icon_plug => 'plug';
+	@override String get workspace_icon_wrench => 'wrench';
+	@override String get workspace_icon_hammer => 'hammer';
+	@override String get workspace_icon_camera => 'camera';
+	@override String get workspace_icon_music => 'music';
+	@override String get workspace_icon_film => 'film';
+	@override String get workspace_icon_paintbrush => 'paintbrush';
+	@override String get workspace_icon_mic => 'mic';
+	@override String get workspace_icon_headphones => 'headphones';
+	@override String get workspace_icon_image => 'image';
+	@override String get workspace_icon_scissors => 'scissors';
+	@override String get workspace_icon_wand => 'wand';
+	@override String get workspace_icon_leaf => 'leaf';
+	@override String get workspace_icon_tree => 'tree';
+	@override String get workspace_icon_mountain => 'mountain';
+	@override String get workspace_icon_paw => 'paw';
+	@override String get workspace_icon_fish => 'fish';
+	@override String get workspace_icon_flower => 'flower';
+	@override String get workspace_icon_snowflake => 'snowflake';
+	@override String get workspace_icon_droplet => 'droplet';
+	@override String get workspace_icon_bolt => 'bolt';
+	@override String get workspace_icon_flame => 'flame';
+	@override String get workspace_icon_sun => 'sun';
+	@override String get workspace_icon_moon => 'moon';
+	@override String get workspace_icon_plane => 'plane';
+	@override String get workspace_icon_ship => 'ship';
+	@override String get workspace_icon_car => 'car';
+	@override String get workspace_icon_bike => 'bike';
+	@override String get workspace_icon_map_pin => 'map pin';
+	@override String get workspace_icon_compass => 'compass';
+	@override String get workspace_icon_anchor => 'anchor';
+	@override String get workspace_icon_tent => 'tent';
+	@override String get workspace_icon_umbrella => 'umbrella';
+	@override String get workspace_icon_coffee => 'coffee';
+	@override String get workspace_icon_pizza => 'pizza';
+	@override String get workspace_icon_dice => 'dice';
+	@override String get workspace_icon_ghost => 'ghost';
+	@override String get workspace_icon_skull => 'skull';
+	@override String get workspace_icon_sword => 'sword';
+	@override String get workspace_icon_bomb => 'bomb';
+	@override String get workspace_icon_magnet => 'magnet';
 }
 
 // Path: dashboard
@@ -1211,6 +1320,14 @@ class _Translations$dashboard$vi_VN extends Translations$dashboard$en_US {
 	@override String get dashboard_range_yearly => 'Năm';
 	@override String get dashboard_activity_tracked => 'Đã ghi';
 	@override String get dashboard_activity_peak => 'Đỉnh';
+	@override String get unit_kb => 'KB';
+	@override String get unit_mb => 'MB';
+	@override String get unit_gb => 'GB';
+	@override String get unit_h => 'h';
+	@override String get unit_m => 'm';
+	@override String get unit_s => 's';
+	@override String get time_am => 'AM';
+	@override String get time_pm => 'PM';
 }
 
 // Path: git
@@ -1506,14 +1623,26 @@ class _Translations$git$vi_VN extends Translations$git$en_US {
 	@override String get split_include => 'Include this commit';
 	@override String get split_message => 'Commit message';
 	@override String get split_merge_up => 'Merge into previous';
-	@override String get split_files => '{{count}} files';
+	@override String split_files({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('vi'))(count,
+		other: '${count} files',
+	);
 	@override String get split_more => '{{count}} more';
-	@override String get split_confirm => 'Make {{count}} commits';
-	@override String get split_done => 'Made {{count}} commits.';
-	@override String get split_left_unstaged => '{{count}} partly staged files were left unstaged. Their changes are still in your working tree.';
-	@override String get split_stopped => 'Stopped at "{{message}}": {{error}} Made {{count}} commits so far: {{landed}}. The rest is still in your working tree.';
+	@override String split_confirm({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('vi'))(count,
+		other: 'Make ${count} commits',
+	);
+	@override String split_done({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('vi'))(count,
+		other: 'Made ${count} commits.',
+	);
+	@override String split_left_unstaged({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('vi'))(count,
+		other: '${count} partly staged files were left unstaged. Their changes are still in your working tree.',
+	);
+	@override String split_stopped({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('vi'))(count,
+		other: 'Stopped at "{{message}}": {{error}} Made ${count} commits so far: {{landed}}. The rest is still in your working tree.',
+	);
 	@override String get split_stopped_none => 'Stopped at "{{message}}": {{error}} No commits were made, and your changes are untouched.';
-	@override String get split_skipped_empty => '{{count}} group(s) had nothing real to commit (often only line endings) and were left alone.';
+	@override String split_skipped_empty({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('vi'))(count,
+		other: '${count} groups had nothing real to commit (often only line endings) and were left alone.',
+	);
 	@override String get pr_state_open => 'Open';
 	@override String get pr_state_draft => 'Draft';
 	@override String get pr_state_merged => 'Merged';
@@ -1662,6 +1791,29 @@ class _Translations$git$vi_VN extends Translations$git$en_US {
 	@override String get precommit_context_changed => 'The project or branch changed while the check ran, so nothing was committed.';
 	@override String get rebase_stash_conflict => 'The rebase finished, but putting your stashed changes back conflicted in {{count}} file(s). Your stash is kept. Fix the conflict markers in those files, or run stash pop again.';
 	@override String get asset_too_many_pixels => '{{width}} x {{height}} pixels, {{size}}. Too large to preview here.';
+	@override String get pushing => 'Pushing…';
+	@override String get pulling => 'Pulling…';
+	@override String get no_current_branch => 'There is no current branch.';
+	@override String get no_remote_configured => 'No git remote is configured for this project';
+	@override String get worktree_open_editor => 'Open in Godot';
+	@override String get history_capped => 'Showing the latest {{count}} commits';
+	@override String get delete_branch_title => 'Delete {{branch}}?';
+	@override String get delete_branch_desc => 'The branch is removed from this repository. Commits that exist only on this branch can be lost.';
+	@override String get drop_stash_title => 'Drop {{stash}}?';
+	@override String get drop_stash_desc => 'The stashed changes are deleted and cannot be brought back.';
+	@override String get discard_all_confirm_title => 'Discard all changes?';
+	@override String get discard_all_confirm_desc => 'Your uncommitted changes are put in a stash first, so you can bring them back from the Branches tab.';
+	@override String get sync_no_remote => 'Add a remote to sync this repository.';
+	@override String get sync_detached => 'Sync needs a branch, but HEAD is detached.';
+	@override String get group_action_filtered => 'Clear the filter to stage or unstage everything';
+	@override String get commit_nothing => 'There are no changes to commit';
+	@override String get merge_resolved_hint => 'All conflicts are resolved. Commit to finish the merge.';
+	@override String get markers_left_title => 'Conflict markers are still in the file';
+	@override String get markers_left_desc => '{{file}} still has conflict markers (<<<<<<< or >>>>>>>). Mark it as resolved anyway?';
+	@override String get markers_left_confirm => 'Mark as resolved';
+	@override String get operation_busy => 'Another git operation is still running. Try again in a moment.';
+	@override String get snapshot_rollback_dirty_kept => 'The changes that were not committed at the time could not be put back. They are still saved as snapshot {{id}}.';
+	@override String get snapshot_rollback_moved => 'The branch has moved since the snapshot, so the restored files show as changes against it. Review them before committing.';
 }
 
 // Path: nav
@@ -1911,6 +2063,9 @@ class _Translations$settings$vi_VN extends Translations$settings$en_US {
 	@override String get confirm_version_uninstall => 'Uninstall a Godot version';
 	@override String get confirm_export_templates_remove => 'Remove export templates';
 	@override String get confirm_export_templates_orphan_delete => 'Delete leftover export templates';
+	@override String get confirm_git_branch_delete => 'Delete a Git branch';
+	@override String get confirm_git_stash_drop => 'Drop a Git stash';
+	@override String get confirm_git_discard_all => 'Discard all changes';
 	@override String get animation_intensity_label => 'Cường độ hoạt ảnh';
 	@override String get animation_full => 'Đầy đủ';
 	@override String get animation_subtle => 'Nhẹ';
@@ -2120,6 +2275,25 @@ class _Translations$settings$vi_VN extends Translations$settings$en_US {
 	@override String get git_feat_scene_merge_info => 'Helps you resolve merge conflicts in scene files node by node, instead of editing conflict markers by hand.';
 	@override String get git_feat_asset_preview_info => 'Shows images, audio and other binary files as a before and after preview, and warns about large files when you commit.';
 	@override String get git_accounts_title => 'Accounts';
+	@override String get launch_error_download => 'Download';
+	@override String get tag_no_comma => 'Tags cannot contain commas.';
+	@override String get data_import_confirm_title => 'Replace current data?';
+	@override String get data_import_settings_confirm => 'Importing replaces your current settings with the ones in this file.';
+	@override String get data_import_workspace_confirm => 'Restoring replaces this workspace\'s settings, projects and categories with the backup.';
+	@override String get data_import_app_confirm => 'Restoring replaces all settings, workspaces, projects and categories with the backup. Workspaces that are not in the backup are removed.';
+	@override String get importing => 'Importing…';
+	@override String get git_disconnect_confirm_title => 'Disconnect this account?';
+	@override String get git_disconnect_confirm_desc => 'You will need to sign in again before you can push or pull with it.';
+	@override String get git_pat_remove_confirm_title => 'Remove this token?';
+	@override String get git_pat_remove_confirm_desc => 'The saved token for {{host}} is deleted from this device.';
+	@override String get os_decorations_relaunch_failed => 'The app could not restart, so the window style was left unchanged.';
+	@override String get app_data_deleted_restart_failed => 'App data was deleted, but the app could not restart. Close and reopen it to finish.';
+	@override String get saved_to_path => 'Saved to {{path}}';
+	@override String get create_remote_failed_title => 'Could not create the remote repository';
+	@override String get alias_name_reserved => '"{{name}}" is reserved for the GOLEM command line tool.';
+	@override String get alias_name_invalid => 'Use a name without spaces or any of \ / : * ? " < > |.';
+	@override String get alias_name_exists => 'An alias named "{{name}}" already exists.';
+	@override String get survey_thanks => 'Thanks for your feedback!';
 }
 
 // Path: todos
@@ -2437,6 +2611,8 @@ class _Translations$versions$vi_VN extends Translations$versions$en_US {
 	@override String get view_release_page => 'View release page';
 	@override String get update_available_tag => '{{tag}} is available';
 	@override String get templates_none_hint => 'Install export templates to export projects with this version.';
+	@override String get label_colon => '{{label}}:';
+	@override String get label_value => '{{label}}: {{value}}';
 }
 
 // Path: common.project_doctor
@@ -2744,6 +2920,7 @@ extension on TranslationsViVn {
 			'changelog.fixed' => 'Đã được sửa',
 			'changelog.improved' => 'Đã được cải thiện',
 			'changelog.changelog_load_failed' => 'Couldn\'t load the changelog',
+			'changelog.migration_title' => 'Moved to Flutter',
 			'common.new_project' => 'Dự Án mới',
 			'common.import_project' => 'Import Dự Án',
 			'common.search' => 'Tìm Kiếm',
@@ -2864,6 +3041,7 @@ extension on TranslationsViVn {
 			'common.play_project' => 'Play',
 			'common.play_project_tooltip' => 'Play the game without opening editor',
 			'common.no_version_selected' => 'Chưa chọn phiên bản',
+			'common.version_not_installed' => 'Godot {{version}} is not installed',
 			'common.open_with_console' => 'Mở kèm Console',
 			'common.open_folder' => 'Mở thư mục',
 			'common.open_in_ide' => 'Mở trong IDE',
@@ -3097,6 +3275,11 @@ extension on TranslationsViVn {
 			'common.asset_prev_page' => 'Trang trước',
 			'common.asset_next_page' => 'Trang sau',
 			'common.asset_page_x_of_y' => 'Trang {{page}} / {{total}}',
+			'common.asset_support_official' => 'Official',
+			'common.asset_support_featured' => 'Featured',
+			'common.asset_support_community' => 'Community',
+			'common.asset_support_testing' => 'Testing',
+			'common.asset_install_busy' => 'Another install is still running',
 			'common.template_your_templates' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('vi'))(count, other: 'Templates', ), 
 			'common.template_your_templates_one' => 'Template',
 			'common.template_your_templates_other' => 'Templates',
@@ -3238,6 +3421,8 @@ extension on TranslationsViVn {
 			'common.check_updates_rate_limited' => 'Đã đạt giới hạn tốc độ GitHub',
 			'common.check_updates_token_rejected' => 'Token GitHub bị từ chối',
 			'common.check_updates_rate_limited_hint' => 'GitHub chỉ cho phép 60 yêu cầu ẩn danh mỗi giờ, chia sẻ với mọi người trên mạng của bạn. Thêm personal access token trong Cài đặt sẽ nâng lên 5.000 mỗi giờ và cũng dùng để lấy phiên bản Godot.',
+			_ => null,
+		} ?? switch (path) {
 			'common.check_updates_rate_limited_token_hint' => 'Token GitHub đã lưu bị từ chối. Có thể đã hết hạn hoặc bị thu hồi. Kiểm tra trong Cài đặt và thay thế nếu cần.',
 			'common.check_updates_add_token' => 'Thêm token GitHub',
 			'common.check_updates_open_token_settings' => 'Mở cài đặt Token',
@@ -3245,8 +3430,6 @@ extension on TranslationsViVn {
 			'common.check_updates_portable_desc' => 'Portable installs cannot auto-update. Download the latest version from GitHub and replace the existing files.',
 			'common.check_updates_download_from_github' => 'Download from GitHub',
 			'common.check_updates_details' => 'Update details',
-			_ => null,
-		} ?? switch (path) {
 			'common.check_updates_log' => 'Log',
 			'common.check_updates_released' => 'Released',
 			'common.check_updates_source' => 'Source',
@@ -3752,6 +3935,8 @@ extension on TranslationsViVn {
 			'common.vault_add_btn' => 'Add to Project',
 			'common.vault_add_title' => 'Add from Vault',
 			'common.vault_target_project_label' => 'Target Project',
+			_ => null,
+		} ?? switch (path) {
 			'common.vault_target_projects_label' => 'Target Projects',
 			'common.vault_adding' => 'Adding…',
 			'common.vault_overwrite_btn' => 'Overwrite files',
@@ -3759,8 +3944,6 @@ extension on TranslationsViVn {
 			'common.vault_conflict_desc_one' => '{{count}} file already exists in the project. Overwrite it?',
 			'common.vault_conflict_desc_other' => '{{count}} files already exist in the project. Overwrite them?',
 			'common.vault_conflict_summary_desc' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('vi'))(count, other: '${count} files already exist across the selected projects. Overwrite them?', ), 
-			_ => null,
-		} ?? switch (path) {
 			'common.vault_conflict_summary_desc_one' => '{{count}} file already exists across the selected projects. Overwrite it?',
 			'common.vault_conflict_summary_desc_other' => '{{count}} files already exist across the selected projects. Overwrite them?',
 			'common.vault_added_toast' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('vi'))(count, other: 'Added ${count} files', ), 
@@ -3978,6 +4161,108 @@ extension on TranslationsViVn {
 			'common.asset_store_license_za' => 'License (Z to A)',
 			'common.templates_asset_library_btn' => 'Asset Library',
 			'common.kanban_resize_columns' => 'Drag to resize columns',
+			'common.tray_show' => 'Show GOLEM',
+			'common.tray_recent' => 'Open Recent',
+			'common.tray_no_recent' => 'No recent projects',
+			'common.tray_quit' => 'Quit',
+			'common.sidebar_menu_title' => 'The Menu',
+			'common.dismiss_survey' => 'Dismiss survey',
+			'common.dismiss_announcement' => 'Dismiss GOLEM announcement',
+			'common.color_picker_saturation_value' => 'Saturation and brightness',
+			'common.color_picker_hue' => 'Hue',
+			'common.color_hex_label' => 'Color {{hex}}',
+			'common.workspace_icon_briefcase' => 'briefcase',
+			'common.workspace_icon_house' => 'house',
+			'common.workspace_icon_user' => 'user',
+			'common.workspace_icon_code' => 'code',
+			'common.workspace_icon_gamepad' => 'gamepad',
+			'common.workspace_icon_palette' => 'palette',
+			'common.workspace_icon_graduation_cap' => 'graduation cap',
+			'common.workspace_icon_rocket' => 'rocket',
+			'common.workspace_icon_flask' => 'flask',
+			'common.workspace_icon_heart' => 'heart',
+			'common.workspace_icon_dumbbell' => 'dumbbell',
+			'common.workspace_icon_book' => 'book',
+			'common.workspace_icon_star' => 'star',
+			'common.workspace_icon_bell' => 'bell',
+			'common.workspace_icon_pin' => 'pin',
+			'common.workspace_icon_lock' => 'lock',
+			'common.workspace_icon_eye' => 'eye',
+			'common.workspace_icon_key' => 'key',
+			'common.workspace_icon_shield' => 'shield',
+			'common.workspace_icon_flag' => 'flag',
+			'common.workspace_icon_lightbulb' => 'lightbulb',
+			'common.workspace_icon_gift' => 'gift',
+			'common.workspace_icon_calendar' => 'calendar',
+			'common.workspace_icon_chart_bar' => 'chart bar',
+			'common.workspace_icon_wallet' => 'wallet',
+			'common.workspace_icon_cart' => 'cart',
+			'common.workspace_icon_store' => 'store',
+			'common.workspace_icon_target' => 'target',
+			'common.workspace_icon_trophy' => 'trophy',
+			'common.workspace_icon_medal' => 'medal',
+			'common.workspace_icon_crown' => 'crown',
+			'common.workspace_icon_book_open' => 'book open',
+			'common.workspace_icon_pencil' => 'pencil',
+			'common.workspace_icon_clock' => 'clock',
+			'common.workspace_icon_stopwatch' => 'stopwatch',
+			'common.workspace_icon_terminal' => 'terminal',
+			'common.workspace_icon_git_branch' => 'git branch',
+			'common.workspace_icon_bug' => 'bug',
+			'common.workspace_icon_gear' => 'gear',
+			'common.workspace_icon_monitor' => 'monitor',
+			'common.workspace_icon_hard_drive' => 'hard drive',
+			'common.workspace_icon_laptop' => 'laptop',
+			'common.workspace_icon_phone' => 'phone',
+			'common.workspace_icon_chip' => 'chip',
+			'common.workspace_icon_database' => 'database',
+			'common.workspace_icon_server' => 'server',
+			'common.workspace_icon_cloud' => 'cloud',
+			'common.workspace_icon_globe' => 'globe',
+			'common.workspace_icon_robot' => 'robot',
+			'common.workspace_icon_puzzle' => 'puzzle',
+			'common.workspace_icon_cube' => 'cube',
+			'common.workspace_icon_plug' => 'plug',
+			'common.workspace_icon_wrench' => 'wrench',
+			'common.workspace_icon_hammer' => 'hammer',
+			'common.workspace_icon_camera' => 'camera',
+			'common.workspace_icon_music' => 'music',
+			'common.workspace_icon_film' => 'film',
+			'common.workspace_icon_paintbrush' => 'paintbrush',
+			'common.workspace_icon_mic' => 'mic',
+			'common.workspace_icon_headphones' => 'headphones',
+			'common.workspace_icon_image' => 'image',
+			'common.workspace_icon_scissors' => 'scissors',
+			'common.workspace_icon_wand' => 'wand',
+			'common.workspace_icon_leaf' => 'leaf',
+			'common.workspace_icon_tree' => 'tree',
+			'common.workspace_icon_mountain' => 'mountain',
+			'common.workspace_icon_paw' => 'paw',
+			'common.workspace_icon_fish' => 'fish',
+			'common.workspace_icon_flower' => 'flower',
+			'common.workspace_icon_snowflake' => 'snowflake',
+			'common.workspace_icon_droplet' => 'droplet',
+			'common.workspace_icon_bolt' => 'bolt',
+			'common.workspace_icon_flame' => 'flame',
+			'common.workspace_icon_sun' => 'sun',
+			'common.workspace_icon_moon' => 'moon',
+			'common.workspace_icon_plane' => 'plane',
+			'common.workspace_icon_ship' => 'ship',
+			'common.workspace_icon_car' => 'car',
+			'common.workspace_icon_bike' => 'bike',
+			'common.workspace_icon_map_pin' => 'map pin',
+			'common.workspace_icon_compass' => 'compass',
+			'common.workspace_icon_anchor' => 'anchor',
+			'common.workspace_icon_tent' => 'tent',
+			'common.workspace_icon_umbrella' => 'umbrella',
+			'common.workspace_icon_coffee' => 'coffee',
+			'common.workspace_icon_pizza' => 'pizza',
+			'common.workspace_icon_dice' => 'dice',
+			'common.workspace_icon_ghost' => 'ghost',
+			'common.workspace_icon_skull' => 'skull',
+			'common.workspace_icon_sword' => 'sword',
+			'common.workspace_icon_bomb' => 'bomb',
+			'common.workspace_icon_magnet' => 'magnet',
 			'dashboard.greeting_morning' => 'Chào buổi sáng',
 			'dashboard.greeting_afternoon' => 'Chào buổi chiều',
 			'dashboard.greeting_evening' => 'Chào buổi tối',
@@ -4070,6 +4355,14 @@ extension on TranslationsViVn {
 			'dashboard.dashboard_range_yearly' => 'Năm',
 			'dashboard.dashboard_activity_tracked' => 'Đã ghi',
 			'dashboard.dashboard_activity_peak' => 'Đỉnh',
+			'dashboard.unit_kb' => 'KB',
+			'dashboard.unit_mb' => 'MB',
+			'dashboard.unit_gb' => 'GB',
+			'dashboard.unit_h' => 'h',
+			'dashboard.unit_m' => 'm',
+			'dashboard.unit_s' => 's',
+			'dashboard.time_am' => 'AM',
+			'dashboard.time_pm' => 'PM',
 			'git.remove' => 'Xóa',
 			'git.changes_title' => 'Thay đổi',
 			'git.branches_title' => 'Branches',
@@ -4156,6 +4449,8 @@ extension on TranslationsViVn {
 			'git.worktree_branch_placeholder' => 'Branch name (optional)',
 			'git.worktree_created_ok' => 'Worktree created.',
 			'git.worktree_dirty' => 'Uncommitted changes',
+			_ => null,
+		} ?? switch (path) {
 			'git.remove_worktree' => 'Remove worktree',
 			'git.remove_worktree_confirm_desc' => 'Xóa worktree tại {{path}}? Thư mục sẽ bị xóa. Nhánh và các commit được giữ lại.',
 			'git.worktree_removed_ok' => 'Worktree removed.',
@@ -4273,8 +4568,6 @@ extension on TranslationsViVn {
 			'git.commit_reset_soft' => 'Reset to here (soft)',
 			'git.commit_reset_mixed' => 'Reset to here (mixed)',
 			'git.commit_reset_hard' => 'Reset to here (hard)',
-			_ => null,
-		} ?? switch (path) {
 			'git.commit_copy_hash' => 'Copy hash',
 			'git.hash_copied' => 'Hash copied.',
 			'git.reverted_ok' => 'Commit reverted.',
@@ -4358,14 +4651,14 @@ extension on TranslationsViVn {
 			'git.split_include' => 'Include this commit',
 			'git.split_message' => 'Commit message',
 			'git.split_merge_up' => 'Merge into previous',
-			'git.split_files' => '{{count}} files',
+			'git.split_files' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('vi'))(count, other: '${count} files', ), 
 			'git.split_more' => '{{count}} more',
-			'git.split_confirm' => 'Make {{count}} commits',
-			'git.split_done' => 'Made {{count}} commits.',
-			'git.split_left_unstaged' => '{{count}} partly staged files were left unstaged. Their changes are still in your working tree.',
-			'git.split_stopped' => 'Stopped at "{{message}}": {{error}} Made {{count}} commits so far: {{landed}}. The rest is still in your working tree.',
+			'git.split_confirm' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('vi'))(count, other: 'Make ${count} commits', ), 
+			'git.split_done' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('vi'))(count, other: 'Made ${count} commits.', ), 
+			'git.split_left_unstaged' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('vi'))(count, other: '${count} partly staged files were left unstaged. Their changes are still in your working tree.', ), 
+			'git.split_stopped' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('vi'))(count, other: 'Stopped at "{{message}}": {{error}} Made ${count} commits so far: {{landed}}. The rest is still in your working tree.', ), 
 			'git.split_stopped_none' => 'Stopped at "{{message}}": {{error}} No commits were made, and your changes are untouched.',
-			'git.split_skipped_empty' => '{{count}} group(s) had nothing real to commit (often only line endings) and were left alone.',
+			'git.split_skipped_empty' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('vi'))(count, other: '${count} groups had nothing real to commit (often only line endings) and were left alone.', ), 
 			'git.pr_state_open' => 'Open',
 			'git.pr_state_draft' => 'Draft',
 			'git.pr_state_merged' => 'Merged',
@@ -4514,6 +4807,29 @@ extension on TranslationsViVn {
 			'git.precommit_context_changed' => 'The project or branch changed while the check ran, so nothing was committed.',
 			'git.rebase_stash_conflict' => 'The rebase finished, but putting your stashed changes back conflicted in {{count}} file(s). Your stash is kept. Fix the conflict markers in those files, or run stash pop again.',
 			'git.asset_too_many_pixels' => '{{width}} x {{height}} pixels, {{size}}. Too large to preview here.',
+			'git.pushing' => 'Pushing…',
+			'git.pulling' => 'Pulling…',
+			'git.no_current_branch' => 'There is no current branch.',
+			'git.no_remote_configured' => 'No git remote is configured for this project',
+			'git.worktree_open_editor' => 'Open in Godot',
+			'git.history_capped' => 'Showing the latest {{count}} commits',
+			'git.delete_branch_title' => 'Delete {{branch}}?',
+			'git.delete_branch_desc' => 'The branch is removed from this repository. Commits that exist only on this branch can be lost.',
+			'git.drop_stash_title' => 'Drop {{stash}}?',
+			'git.drop_stash_desc' => 'The stashed changes are deleted and cannot be brought back.',
+			'git.discard_all_confirm_title' => 'Discard all changes?',
+			'git.discard_all_confirm_desc' => 'Your uncommitted changes are put in a stash first, so you can bring them back from the Branches tab.',
+			'git.sync_no_remote' => 'Add a remote to sync this repository.',
+			'git.sync_detached' => 'Sync needs a branch, but HEAD is detached.',
+			'git.group_action_filtered' => 'Clear the filter to stage or unstage everything',
+			'git.commit_nothing' => 'There are no changes to commit',
+			'git.merge_resolved_hint' => 'All conflicts are resolved. Commit to finish the merge.',
+			'git.markers_left_title' => 'Conflict markers are still in the file',
+			'git.markers_left_desc' => '{{file}} still has conflict markers (<<<<<<< or >>>>>>>). Mark it as resolved anyway?',
+			'git.markers_left_confirm' => 'Mark as resolved',
+			'git.operation_busy' => 'Another git operation is still running. Try again in a moment.',
+			'git.snapshot_rollback_dirty_kept' => 'The changes that were not committed at the time could not be put back. They are still saved as snapshot {{id}}.',
+			'git.snapshot_rollback_moved' => 'The branch has moved since the snapshot, so the restored files show as changes against it. Review them before committing.',
 			'nav.dashboard' => 'Dashboard',
 			'nav.projects' => 'Dự Án',
 			'nav.projects_count' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('vi'))(count, other: 'Projects', ), 
@@ -4647,6 +4963,8 @@ extension on TranslationsViVn {
 			'settings.naming_convention_label' => 'Quy ước đặt tên thư mục',
 			'settings.naming_keep' => 'Giữ nguyên (My Game)',
 			'settings.naming_kebab' => 'kebab-case (my-game)',
+			_ => null,
+		} ?? switch (path) {
 			'settings.naming_snake' => 'snake_case (my_game)',
 			'settings.naming_camel' => 'camelCase (myGame)',
 			'settings.naming_pascal' => 'PascalCase (MyGame)',
@@ -4728,6 +5046,9 @@ extension on TranslationsViVn {
 			'settings.confirm_version_uninstall' => 'Uninstall a Godot version',
 			'settings.confirm_export_templates_remove' => 'Remove export templates',
 			'settings.confirm_export_templates_orphan_delete' => 'Delete leftover export templates',
+			'settings.confirm_git_branch_delete' => 'Delete a Git branch',
+			'settings.confirm_git_stash_drop' => 'Drop a Git stash',
+			'settings.confirm_git_discard_all' => 'Discard all changes',
 			'settings.animation_intensity_label' => 'Cường độ hoạt ảnh',
 			'settings.animation_full' => 'Đầy đủ',
 			'settings.animation_subtle' => 'Nhẹ',
@@ -4787,8 +5108,6 @@ extension on TranslationsViVn {
 			'settings.restore_modal_todos_other' => 'Includes {{count}} to-dos',
 			'settings.restore_modal_project_scan_dirs' => '{{count}} thư mục quét dự án sẽ được khôi phục',
 			'settings.restore_modal_version_scan_dirs' => '{{count}} thư mục phiên bản Godot sẽ được khôi phục',
-			_ => null,
-		} ?? switch (path) {
 			'settings.restore_modal_workspace_list' => 'Workspace',
 			'settings.restore_modal_warning' => 'Thao tác này sẽ ghi đè cài đặt và dữ liệu workspace hiện tại. Bạn cần khởi động lại ứng dụng để áp dụng thay đổi.',
 			'settings.restore_modal_apply_btn' => 'Áp dụng & Khởi động lại',
@@ -4925,6 +5244,25 @@ extension on TranslationsViVn {
 			'settings.git_feat_scene_merge_info' => 'Helps you resolve merge conflicts in scene files node by node, instead of editing conflict markers by hand.',
 			'settings.git_feat_asset_preview_info' => 'Shows images, audio and other binary files as a before and after preview, and warns about large files when you commit.',
 			'settings.git_accounts_title' => 'Accounts',
+			'settings.launch_error_download' => 'Download',
+			'settings.tag_no_comma' => 'Tags cannot contain commas.',
+			'settings.data_import_confirm_title' => 'Replace current data?',
+			'settings.data_import_settings_confirm' => 'Importing replaces your current settings with the ones in this file.',
+			'settings.data_import_workspace_confirm' => 'Restoring replaces this workspace\'s settings, projects and categories with the backup.',
+			'settings.data_import_app_confirm' => 'Restoring replaces all settings, workspaces, projects and categories with the backup. Workspaces that are not in the backup are removed.',
+			'settings.importing' => 'Importing…',
+			'settings.git_disconnect_confirm_title' => 'Disconnect this account?',
+			'settings.git_disconnect_confirm_desc' => 'You will need to sign in again before you can push or pull with it.',
+			'settings.git_pat_remove_confirm_title' => 'Remove this token?',
+			'settings.git_pat_remove_confirm_desc' => 'The saved token for {{host}} is deleted from this device.',
+			'settings.os_decorations_relaunch_failed' => 'The app could not restart, so the window style was left unchanged.',
+			'settings.app_data_deleted_restart_failed' => 'App data was deleted, but the app could not restart. Close and reopen it to finish.',
+			'settings.saved_to_path' => 'Saved to {{path}}',
+			'settings.create_remote_failed_title' => 'Could not create the remote repository',
+			'settings.alias_name_reserved' => '"{{name}}" is reserved for the GOLEM command line tool.',
+			'settings.alias_name_invalid' => 'Use a name without spaces or any of \ / : * ? " < > |.',
+			'settings.alias_name_exists' => 'An alias named "{{name}}" already exists.',
+			'settings.survey_thanks' => 'Thanks for your feedback!',
 			'todos.next_steps' => 'Next steps',
 			'todos.saving_tasks' => 'Saving tasks',
 			'todos.pending_count' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('vi'))(count, other: '${count} pending', ), 
@@ -5139,6 +5477,8 @@ extension on TranslationsViVn {
 			'versions.export_templates_orphan_delete_desc' => '"{{folder}}" will be deleted from disk.',
 			'versions.export_templates_orphan_deleted' => 'Template folder deleted',
 			'versions.export_templates_choose' => 'Choose export templates',
+			_ => null,
+		} ?? switch (path) {
 			'versions.export_templates_selected' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('vi'))(count, other: '${count} templates selected', ), 
 			'versions.export_templates_selected_one' => '1 template selected',
 			'versions.export_templates_selected_other' => '{{count}} templates selected',
@@ -5193,6 +5533,8 @@ extension on TranslationsViVn {
 			'versions.view_release_page' => 'View release page',
 			'versions.update_available_tag' => '{{tag}} is available',
 			'versions.templates_none_hint' => 'Install export templates to export projects with this version.',
+			'versions.label_colon' => '{{label}}:',
+			'versions.label_value' => '{{label}}: {{value}}',
 			_ => null,
 		};
 	}

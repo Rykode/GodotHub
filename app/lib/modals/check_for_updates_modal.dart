@@ -450,7 +450,7 @@ class _CheckForUpdatesModalState extends ConsumerState<CheckForUpdatesModal> {
       icon: GhIcon(GhIcons.download, size: theme.space(5), color: theme.accentBright),
       title: ghTr('check_updates_title_modal'),
       maxWidth: GhModalWidth.x2l,
-      onClose: widget.onClose,
+      onClose: _locked ? null : widget.onClose,
       showClose: false,
       footer: _footer(theme),
       child: Padding(
@@ -466,6 +466,9 @@ class _CheckForUpdatesModalState extends ConsumerState<CheckForUpdatesModal> {
       ),
     );
   }
+
+  // the download cannot be cancelled, so the dialog stays until it ends
+  bool get _locked => (_type == UpdateStateType.downloading && !_preview) || _restarting;
 
   List<Widget> _footer(GhTheme theme) {
     final releaseUrl = _source.releaseUrl;
@@ -500,7 +503,7 @@ class _CheckForUpdatesModalState extends ConsumerState<CheckForUpdatesModal> {
       _ => null,
     };
     final close = GhButton(
-      onPressed: widget.onClose,
+      onPressed: _locked ? null : widget.onClose,
       label: ghTr('close'),
       variant: GhButtonVariant.outline,
       size: GhTextSize.xs,

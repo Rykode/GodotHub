@@ -25,7 +25,14 @@ void main() {
       MaterialApp(
         home: GhBackdropDismiss(
           onDismiss: () => dismissed++,
-          child: const Center(child: SizedBox(key: ValueKey('dialog'), width: 200, height: 200, child: ColoredBox(color: Colors.white))),
+          child: const Center(
+            child: SizedBox(
+              key: ValueKey('dialog'),
+              width: 200,
+              height: 200,
+              child: ColoredBox(color: Colors.white),
+            ),
+          ),
         ),
       ),
     );

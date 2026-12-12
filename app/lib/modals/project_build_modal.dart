@@ -25,6 +25,7 @@ import '../ui/feedback/modal_shell.dart';
 import '../ui/feedback/toast.dart';
 import '../ui/overlays/dropdown.dart';
 import '../ui/overlays/menu.dart';
+import '../ui/reusables/labelled_field.dart';
 import '../ui/reusables/modal_kit.dart';
 import '../ui/reusables/path_field.dart';
 import '../ui/shell/smooth_scroll.dart';
@@ -452,10 +453,7 @@ class _ProjectBuildModalState extends ConsumerState<ProjectBuildModal> {
             enabled: !busy,
           ),
           if (preset.templateError != null)
-            Text(
-              preset.templateError!,
-              style: theme.text(size: GhTextSize.xs, color: theme.dangerText),
-            ),
+            GhFieldMessage(preset.templateError!, error: true, inset: false),
           if (preset.missingTemplates.isNotEmpty)
             GhAlertBox(
               tone: GhAlertTone.amber,
@@ -535,10 +533,7 @@ class _ProjectBuildModalState extends ConsumerState<ProjectBuildModal> {
               if (run.error != null)
                 Padding(
                   padding: EdgeInsets.only(top: theme.space(2)),
-                  child: Text(
-                    run.error!,
-                    style: theme.text(size: GhTextSize.xs, color: theme.dangerText),
-                  ),
+                  child: GhFieldMessage(run.error!, error: true, inset: false),
                 ),
               if (run.status == 'cancelled')
                 Padding(

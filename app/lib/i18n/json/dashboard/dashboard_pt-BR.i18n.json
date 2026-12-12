@@ -94,5 +94,13 @@
   "dashboard_range_monthly": "Mês",
   "dashboard_range_yearly": "Ano",
   "dashboard_activity_tracked": "Registrado",
-  "dashboard_activity_peak": "Pico"
+  "dashboard_activity_peak": "Pico",
+  "unit_kb": "KB",
+  "unit_mb": "MB",
+  "unit_gb": "GB",
+  "unit_h": "h",
+  "unit_m": "m",
+  "unit_s": "s",
+  "time_am": "AM",
+  "time_pm": "PM"
 }

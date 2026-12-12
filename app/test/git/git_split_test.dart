@@ -137,7 +137,7 @@ void main() {
         ['art/hero.png', 'art/hero.png.import'],
       ]);
       expect(repo.files, isEmpty);
-      expect(find.text(g('split_done', {'count': 3})), findsOneWidget);
+      expect(find.text(ghTr('git:split_done', count: 3)), findsOneWidget);
     });
 
     testWidgets('a skipped group stays uncommitted, and what was staged stays staged', (tester) async {
@@ -146,7 +146,7 @@ void main() {
       await openDialog(tester);
       await tester.tap(find.byKey(const ValueKey('git-split-include-1')));
       await tester.pump();
-      expect(find.text(g('split_confirm', {'count': 2})), findsOneWidget);
+      expect(find.text(ghTr('git:split_confirm', count: 2)), findsOneWidget);
       await accept(tester);
       expect(commitCalls(repo), ['commit:Update scripts in scripts', 'commit:Add assets in art']);
       expect(repo.files.map((x) => '${x.status}${x.path}'), ['M levels/one.tscn'], reason: 'the skipped scene is still staged');
@@ -194,12 +194,11 @@ void main() {
       ], reason: 'nothing else was committed or lost');
       expect(
         find.text(
-          g('split_stopped', {
-            'message': 'Update scenes in levels',
-            'error': 'pre-commit hook failed',
-            'landed': 'Update scripts in scripts',
-            'count': 1,
-          }),
+          ghTr(
+            'git:split_stopped',
+            count: 1,
+            args: {'message': 'Update scenes in levels', 'error': 'pre-commit hook failed', 'landed': 'Update scripts in scripts'},
+          ),
         ),
         findsOneWidget,
       );
@@ -213,6 +212,20 @@ void main() {
         expect(find.byKey(const ValueKey('git-split-message-0')), findsOneWidget);
         expect(tester.takeException(), isNull);
       }
+    });
+  });
+
+  group('split dialog group inclusion', () {
+    testWidgets('a group that is left out is not folded into one that is included', (tester) async {
+      await pump(tester, repoWith(threeGroups()));
+      await openDialog(tester);
+      await tester.tap(find.byKey(const ValueKey('git-split-include-1')));
+      await tester.pump();
+      expect(tester.widget<GhButton>(find.byKey(const ValueKey('git-split-merge-1'))).onPressed, isNull);
+      expect(tester.widget<GhButton>(find.byKey(const ValueKey('git-split-merge-2'))).onPressed, isNull);
+      await tester.tap(find.byKey(const ValueKey('git-split-include-2')));
+      await tester.pump();
+      expect(tester.widget<GhButton>(find.byKey(const ValueKey('git-split-merge-2'))).onPressed, isNotNull);
     });
   });
 }

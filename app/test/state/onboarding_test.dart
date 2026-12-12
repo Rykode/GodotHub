@@ -52,11 +52,32 @@ void main() {
     saved = [];
     calls = [];
     categories = FakeCategories();
-    rust.on('crateApiWorkspaceListWorkspaceScanDirs', () async => const [
-      WorkspaceScanDirs(workspaceId: 'w1', workspaceName: 'Main', projectScanDirs: ['/p/a'], versionScanDirs: ['/v'], templateScanDir: '/t'),
-      WorkspaceScanDirs(workspaceId: 'w2', workspaceName: 'Work', projectScanDirs: ['/p/b', '/p/c'], versionScanDirs: ['/v'], templateScanDir: '/t'),
-      WorkspaceScanDirs(workspaceId: 'w3', workspaceName: 'Old', projectScanDirs: ['/p/b'], versionScanDirs: ['/v2'], templateScanDir: null),
-    ]);
+    rust.on(
+      'crateApiWorkspaceListWorkspaceScanDirs',
+      () async => const [
+        WorkspaceScanDirs(
+          workspaceId: 'w1',
+          workspaceName: 'Main',
+          projectScanDirs: ['/p/a'],
+          versionScanDirs: ['/v'],
+          templateScanDir: '/t',
+        ),
+        WorkspaceScanDirs(
+          workspaceId: 'w2',
+          workspaceName: 'Work',
+          projectScanDirs: ['/p/b', '/p/c'],
+          versionScanDirs: ['/v'],
+          templateScanDir: '/t',
+        ),
+        WorkspaceScanDirs(
+          workspaceId: 'w3',
+          workspaceName: 'Old',
+          projectScanDirs: ['/p/b'],
+          versionScanDirs: ['/v2'],
+          templateScanDir: null,
+        ),
+      ],
+    );
     rust.on('crateApiScanScanForProjects', ({required List<String> dirs, required int depth}) async {
       calls.add('projects ${dirs.join(',')} $depth');
       return <Project>[];
@@ -77,10 +98,13 @@ void main() {
     rust.on('crateApiWorkspaceListWorkspaces', () async => WorkspacesState(workspaces: list, activeId: 'w1'));
     final c = ProviderContainer(
       overrides: [
-        fakeSettings(() => settings ?? defaultSettings, onSave: (next) {
-          saved.add(next);
-          return next;
-        }),
+        fakeSettings(
+          () => settings ?? defaultSettings,
+          onSave: (next) {
+            saved.add(next);
+            return next;
+          },
+        ),
         categoriesProvider.overrideWith(() => categories),
       ],
     );
@@ -102,9 +126,7 @@ void main() {
     expect(onboardingStepLabel(OnboardingStepId.appearance), t.settings.appearance);
     expect(onboardingStepLabel(OnboardingStepId.categories), t.common.categories);
 
-    c.read(onboardingProvider.notifier).setDraft(
-      (d) => copySettings(d, disabledFeatures: const ['templates'], categoriesEnabled: false),
-    );
+    c.read(onboardingProvider.notifier).setDraft((d) => copySettings(d, disabledFeatures: const ['templates'], categoriesEnabled: false));
     expect(c.read(onboardingProvider).steps.map((s) => s.id), isNot(contains(OnboardingStepId.templates)));
     expect(c.read(onboardingProvider).steps.map((s) => s.id), isNot(contains(OnboardingStepId.categories)));
 
@@ -162,7 +184,9 @@ void main() {
   });
 
   test('theme setters update the draft and the live preview', () async {
-    final c = await start(settings: copySettings(defaultSettings, themeMode: 'dark', backgroundColor: '#101010'));
+    final c = await start(
+      settings: copySettings(defaultSettings, themeMode: 'dark', backgroundColor: '#101010'),
+    );
     final onboarding = c.read(onboardingProvider.notifier);
     expect(c.read(themePreviewProvider), isNull);
 

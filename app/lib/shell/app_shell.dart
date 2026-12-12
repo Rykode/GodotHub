@@ -11,6 +11,7 @@ import '../api/events.dart';
 import '../api/projects.dart';
 import '../design/design.dart';
 import '../logic/launch_errors.dart';
+import '../logic/pending_save.dart';
 import '../logic/screen_reader.dart';
 import '../logic/settings_category_nav.dart';
 import '../modals/command_palette.dart';
@@ -85,7 +86,7 @@ import 'workspace_modals.dart';
 const _repoUrl = 'https://github.com/RykoTheDev/GodotHub';
 
 class AppShell extends ConsumerStatefulWidget {
-  const AppShell({super.key, this.title = 'GodotHub', this.prefs, this.isMac, this.onOpenGallery});
+  const AppShell({super.key, this.title = 'GOLEM', this.prefs, this.isMac, this.onOpenGallery});
 
   final String title;
   final UiPrefsStore? prefs;
@@ -124,6 +125,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   bool _paletteOpen = false;
   bool _bugReportOpen = false;
   bool _confirmingRestart = false;
+  bool _surveyOpen = false;
   bool _applyingUpdate = false;
   Timer? _splashTimer;
 
@@ -321,6 +323,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     _confirmingRestart = false;
     if (!confirmed) return;
     try {
+      await flushPendingSave();
       await Api.relaunch();
     } catch (e) {
       ghToasts.pushToast(GhToastType.error, '$e');
@@ -369,7 +372,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       await ProjectsApi.import(folder, '');
       await ref.read(projectsProvider.notifier).refresh();
     } catch (e) {
-      debugPrint('[new-ui] import failed: $e');
+      ghToasts.reportError(e);
     }
   }
 
@@ -384,7 +387,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       await Api.scanForProjectsWithInfo(settings.projectScanDirs, settings.scanDepth);
       await ref.read(projectsProvider.notifier).refresh();
     } catch (e) {
-      debugPrint('[new-ui] scan failed: $e');
+      ghToasts.reportError(e);
     }
   }
 
@@ -431,7 +434,16 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   Future<void> _openSurvey() async {
     final survey = _survey;
-    if (survey == null) return;
+    if (survey == null || _surveyOpen) return;
+    _surveyOpen = true;
+    try {
+      await _showSurvey(survey);
+    } finally {
+      _surveyOpen = false;
+    }
+  }
+
+  Future<void> _showSurvey(Survey survey) async {
     final version = await ref.read(appVersionProvider.future).then((v) => v ?? '', onError: (Object _) => '');
     if (!mounted) return;
     await showGhModal<void>(
@@ -452,7 +464,7 @@ class _AppShellState extends ConsumerState<AppShell> {
           markSurveyDone(survey.id);
           if (mounted) setState(() => _survey = null);
           if (modal.mounted) Navigator.of(modal).pop();
-          ghToasts.pushToast(GhToastType.success, 'Thanks for your feedback!');
+          ghToasts.pushToast(GhToastType.success, ghTr('settings:survey_thanks'));
         },
       ),
     );
@@ -510,7 +522,9 @@ class _AppShellState extends ConsumerState<AppShell> {
     try {
       await ProjectsApi.restoreFromBackup();
       await ref.read(projectsProvider.notifier).refresh();
-    } catch (_) {}
+    } catch (e) {
+      ghToasts.reportError(e);
+    }
   }
 
   void _onTitleBarAction(TitleBarAction action) {
@@ -756,10 +770,9 @@ class _AppShellState extends ConsumerState<AppShell> {
       _onboarding = false;
       _introHandedOff = GhUiTransition.consumeShellIntroHandOff();
       // The startup survey check skips first-run setup, so look again now that it is done.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _checkSurvey().ignore();
-        _checkRebrand().ignore();
-      });
+      // The rename announcement is for people who knew the old name, so it is not offered straight after setup.
+      markRebrandSeen(_prefs);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _checkSurvey().ignore());
     }
     if (settings == null) {
       // Settings wait for the active workspace. If the workspace list failed to load, or settings

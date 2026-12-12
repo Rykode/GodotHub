@@ -66,6 +66,13 @@ void main() {
     expect(shouldShowSurvey(other, prefs: prefs, now: now), isTrue);
   });
 
+  test('a date-only expiry lasts until the end of that day in UTC', () {
+    final survey = Survey.tryParse({...definition(), 'expires': '2027-01-01'})!;
+    expect(survey.isExpired(DateTime.utc(2027, 1, 1, 23, 59)), isFalse);
+    expect(survey.isExpired(DateTime.utc(2027, 1, 2)), isTrue);
+    expect(Survey.tryParse({...definition(), 'expires': '2027-02-31'})!.expires, isNull);
+  });
+
   test('install id is created once and reused', () {
     final prefs = UiPrefsStore(MemoryUiPrefsBackend());
     expect(surveyInstallId(prefs), surveyInstallId(prefs));

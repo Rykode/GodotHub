@@ -293,7 +293,7 @@ fn collect_usage(app: &AppHandle) -> Usage {
 fn build_report(app: &AppHandle) -> StorageReport {
     let registry = crate::godot_versions::read_registry(app);
     let versions_dir = crate::godot_versions::versions_dir(app);
-    let mut usage = collect_usage(app);
+    let usage = collect_usage(app);
     let current = crate::current_version::read_current_tag(app);
     let mut aliases: HashMap<String, Vec<String>> = HashMap::new();
     for alias in crate::current_version::list_named_aliases(app).aliases {
@@ -309,8 +309,9 @@ fn build_report(app: &AppHandle) -> StorageReport {
             );
             let (path, external) = version_location(v, &versions_dir);
             let size_bytes = if mise { 0 } else { version_size(&path) };
-            let projects = usage.projects.remove(&v.tag).unwrap_or_default();
-            let templates = usage.templates.remove(&v.tag).unwrap_or_default();
+            // Cloned, not removed: a tag listed twice (standard and mono) must not leave the second one "unused".
+            let projects = usage.projects.get(&v.tag).cloned().unwrap_or_default();
+            let templates = usage.templates.get(&v.tag).cloned().unwrap_or_default();
             let is_current = current.as_deref() == Some(v.tag.as_str());
             let alias_names = aliases.remove(&v.tag).unwrap_or_default();
             let unused = !mise

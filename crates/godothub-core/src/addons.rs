@@ -247,7 +247,7 @@ pub async fn check_addon_updates(app: AppHandle, id: String) -> Result<Vec<Addon
                 let update_available = match &source {
                     Some(s) => match (detail.revision(), s.revision) {
                         (Some(remote), Some(local)) => remote > local,
-                        _ => !latest.is_empty() && latest != s.version,
+                        _ => !latest.is_empty() && is_newer(&latest, &s.version).unwrap_or(latest != s.version),
                     },
                     None => is_newer(&latest, &addon.version).unwrap_or(false),
                 };

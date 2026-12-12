@@ -10,6 +10,7 @@ import '../api/events.dart';
 import '../api/projects.dart';
 import '../design/design.dart';
 import '../logic/duration.dart';
+import '../logic/friendly_error.dart';
 import '../logic/last_opened.dart';
 import '../logic/settings_copy.dart';
 import '../motion/motion.dart';
@@ -22,6 +23,7 @@ import '../state/godot_versions.dart';
 import '../state/keyboard_shortcuts.dart' show setTabSignal;
 import '../state/projects.dart';
 import '../state/settings.dart';
+import '../state/workspaces.dart';
 import '../state/shell_signals.dart';
 import '../todos/todo_due_tile.dart';
 import '../ui/controls/text_input.dart';
@@ -71,6 +73,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
   bool _nameFocusWithin = false;
   Timer? _greetingTimer;
   int _epoch = 0;
+  int _insightsRequest = 0;
 
   @override
   void initState() {
@@ -136,11 +139,12 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
   }
 
   void _activate() {
+    final request = ++_insightsRequest;
     Api.getTimeInsights().then((value) {
-      if (mounted) setState(() => _insights = value);
+      if (mounted && request == _insightsRequest) setState(() => _insights = value);
     }, onError: (Object _) {});
     Api.listRunningProjects().then((list) {
-      if (!mounted) return;
+      if (!mounted || request != _insightsRequest) return;
       final now = DateTime.now().millisecondsSinceEpoch;
       setState(
         () => _running = [
@@ -168,7 +172,10 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
   }
 
   void _saveName(AppSettings settings, String? name) {
-    ref.read(settingsProvider.notifier).save(copySettings(settings, dashboardCustomName: () => name)).then<void>((_) {}, onError: (Object e) => ghToasts.reportError(e));
+    ref
+        .read(settingsProvider.notifier)
+        .save(copySettings(settings, dashboardCustomName: () => name))
+        .then<void>((_) {}, onError: (Object e) => ghToasts.reportError(e));
   }
 
   void _commitName() {
@@ -192,7 +199,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
 
   void _startEditingName(AppSettings settings) {
     final current = (settings.dashboardCustomName?.isNotEmpty ?? false) ? settings.dashboardCustomName! : (_osName ?? '');
-    _nameDraft.text = current.length > 15 ? current.substring(0, 15) : current;
+    _nameDraft.text = clipRunes(current, 15);
     setState(() => _editingName = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -202,11 +209,11 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
   }
 
   void _stopProject(String id) {
-    ProjectsApi.stop(id).catchError((Object e) => ghToasts.pushToast(GhToastType.error, '$e'));
+    ProjectsApi.stop(id).catchError((Object e) => ghToasts.pushToast(GhToastType.error, friendlyError(e)));
   }
 
   void _openEngine(String tag) {
-    Api.openGodotVersion(tag).catchError((Object e) => ghToasts.pushToast(GhToastType.error, '$e'));
+    Api.openGodotVersion(tag).catchError((Object e) => ghToasts.pushToast(GhToastType.error, friendlyError(e)));
   }
 
   Widget _iconButton(
@@ -253,8 +260,12 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
               weight: GhWeight.medium,
               placeholder: td('dashboard_name_placeholder'),
               onChanged: (value) {
-                if (value.length > 15) {
-                  _nameDraft.value = TextEditingValue(text: value.substring(0, 15), selection: const TextSelection.collapsed(offset: 15));
+                if (value.runes.length > 15) {
+                  final clipped = clipRunes(value, 15);
+                  _nameDraft.value = TextEditingValue(
+                    text: clipped,
+                    selection: TextSelection.collapsed(offset: clipped.length),
+                  );
                 }
               },
               onSubmitted: (_) => _commitName(),
@@ -483,6 +494,16 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
   @override
   Widget build(BuildContext context) {
     final theme = GhTheme.of(context);
+    final workspaceId = ref.watch(activeWorkspaceIdProvider);
+    ref.listen(activeWorkspaceIdProvider, (previous, next) {
+      if (previous == next) return;
+      _insightsRequest++;
+      setState(() {
+        _insights = null;
+        _running = const [];
+      });
+      if (widget.active) _activate();
+    });
     final settings = ref.watch(settingsProvider).value ?? defaultSettings;
     final projects = ref.watch(projectsProvider.select((s) => s.data));
     final installed = ref.watch(godotVersionsProvider.select((s) => s.installed));
@@ -554,7 +575,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                         child: const DashQuickActions(),
                       ),
                       _kpis(theme, projects, wide),
-                      DashActivityPanel(insights: _insights, timeFormat: timeFormat, active: widget.active),
+                      DashActivityPanel(insights: _insights, timeFormat: timeFormat, active: widget.active, workspaceId: workspaceId),
                       DashPanel(title: td('dashboard_todos'), icon: GhIcons.checkCircle, delay: 160, child: const TodoDueTile()),
                       grid,
                       SizedBox(height: theme.space(2)),
@@ -577,11 +598,8 @@ class _HoverReveal extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => AnimatedOpacity(
-    opacity: visible ? 1 : 0,
-    duration: GhMotion.of(context).css(GhDurations.interactive),
-    child: child,
-  );
+  Widget build(BuildContext context) =>
+      AnimatedOpacity(opacity: visible ? 1 : 0, duration: GhMotion.of(context).css(GhDurations.interactive), child: child);
 }
 
 class _Clock extends StatefulWidget {
@@ -624,7 +642,7 @@ class _ClockState extends State<_Clock> {
     final next = DateTime(now.year, now.month, now.day, now.hour, now.minute + 1);
     _timer = Timer(next.difference(now) + const Duration(milliseconds: 50), () {
       if (!mounted) return;
-      setState(() => _now = DateTime.now());
+      if (!ghAppHidden()) setState(() => _now = DateTime.now());
       _schedule();
     });
   }
@@ -750,10 +768,7 @@ class _TopByTime extends StatelessWidget {
                                       widthFactor: math.max(seconds / max, 0.03),
                                       heightFactor: 1,
                                       child: DecoratedBox(
-                                        decoration: BoxDecoration(
-                                          borderRadius: BorderRadius.circular(999),
-                                          color: theme.accent,
-                                        ),
+                                        decoration: BoxDecoration(borderRadius: BorderRadius.circular(999), color: theme.accent),
                                       ),
                                     ),
                                   ),

@@ -8,6 +8,8 @@ import 'package:nativeapi/nativeapi.dart' as native_ui;
 
 import '../api/events.dart';
 import '../api/settings.dart';
+import '../i18n/i18n.dart';
+import '../i18n/i18n_controller.dart';
 import '../src/rust/api/native.dart' as native;
 import '../state/settings.dart';
 import 'app_window.dart';
@@ -16,6 +18,12 @@ const trayShowLabel = 'Show GOLEM';
 const trayRecentLabel = 'Open Recent';
 const trayNoRecentLabel = 'No recent projects';
 const trayQuitLabel = 'Quit';
+
+// Falls back to the English label when a key is missing from the active locale tables.
+String _trayLabel(String key, String fallback) {
+  final text = ghTr(key);
+  return text == key ? fallback : text;
+}
 
 sealed class TrayEntry {
   const TrayEntry();
@@ -58,14 +66,14 @@ List<TrayEntry> buildTrayMenu({
   required void Function(String id) onOpen,
   required void Function() onQuit,
 }) => [
-  TrayAction(trayShowLabel, onSelected: onShow),
+  TrayAction(_trayLabel('tray_show', trayShowLabel), onSelected: onShow),
   const TraySeparator(),
-  TraySubmenu(trayRecentLabel, [
-    if (recent.isEmpty) const TrayAction(trayNoRecentLabel, enabled: false),
+  TraySubmenu(_trayLabel('tray_recent', trayRecentLabel), [
+    if (recent.isEmpty) TrayAction(_trayLabel('tray_no_recent', trayNoRecentLabel), enabled: false),
     for (final project in recent) TrayAction(project.label, onSelected: () => onOpen(project.id)),
   ]),
   const TraySeparator(),
-  TrayAction(trayQuitLabel, onSelected: onQuit),
+  TrayAction(_trayLabel('tray_quit', trayQuitLabel), onSelected: onQuit),
 ];
 
 const linuxTrayWatchers = ['org.kde.StatusNotifierWatcher', 'com.canonical.StatusNotifierWatcher'];
@@ -162,6 +170,7 @@ class TrayController {
     SettingsApi.trayRefresher = controller.refresh;
     AppWindow.instance.keepAliveOnClose = controller.keepAliveOnClose;
     AppEvents.of(AppEventKind.refreshMenus).listen((_) => controller.refresh().ignore());
+    GhI18n.instance.addListener(() => controller.refresh().ignore());
     unawaited(controller.refresh());
     return controller;
   }

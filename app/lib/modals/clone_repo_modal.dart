@@ -202,6 +202,9 @@ class _CloneRepoModalState extends ConsumerState<CloneRepoModal> {
     });
   }
 
+  String? _clonedPath;
+  String? _clonedKey;
+
   Future<void> _submit() async {
     if (_busy) return;
     final url = _url.text.trim();
@@ -231,9 +234,18 @@ class _CloneRepoModalState extends ConsumerState<CloneRepoModal> {
       ),
     );
     try {
-      final cloned = await GitApi.clone(url, location);
+      // a clone that already landed is not repeated when only the import failed
+      final key = '$url\n$location';
+      var cloned = _clonedKey == key ? _clonedPath : null;
+      if (cloned == null) {
+        cloned = await GitApi.clone(url, location);
+        _clonedPath = cloned;
+        _clonedKey = key;
+      }
       tray.updateTask(taskId, description: ghTr('importing_project'), status: TaskStatus.running);
       final project = await ProjectsApi.import(cloned, '', _category);
+      _clonedPath = null;
+      _clonedKey = null;
       tray.updateTask(taskId, status: TaskStatus.completed, description: ghTr('done'));
       tray.scheduleRemoval(taskId, taskCompletedRemovalDelay);
       widget.onCloned(project.id);

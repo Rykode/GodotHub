@@ -16,7 +16,8 @@ class GitPrStatusChip extends StatelessWidget {
 
   final BranchCiStatus? status;
 
-  static void _open(String url) => OpenerApi.openUrl(url).catchError((Object error) => ghToasts.pushToast(GhToastType.error, '$error'));
+  static void _open(String url) =>
+      OpenerApi.openUrl(url).catchError((Object error) => ghToasts.pushToast(GhToastType.error, gitShortError(error)));
 
   @override
   Widget build(BuildContext context) {
@@ -36,8 +37,8 @@ class GitPrStatusChip extends StatelessWidget {
   Widget _prPill(GhTheme theme, PrInfo pr) {
     final (color, stateLabel) = switch (pr.state) {
       PrState.open => (theme.mintText, gitTr('pr_state_open')),
-      PrState.draft => (theme.muted, gitTr('pr_state_draft')),
-      PrState.merged => (theme.accent, gitTr('pr_state_merged')),
+      PrState.draft => (theme.mutedText(), gitTr('pr_state_draft')),
+      PrState.merged => (ghReadable(theme.accentBright, theme.base, toward: theme.ink), gitTr('pr_state_merged')),
       PrState.closed => (theme.dangerText, gitTr('pr_state_closed')),
     };
     final review = switch (pr.review) {

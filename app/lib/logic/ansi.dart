@@ -129,9 +129,9 @@ String? ansi256Color(int index) {
 
 final RegExp _nonSgrEscape = RegExp(r'\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)|\u001b\[[0-9;?]*[A-Za-ln-~]|\u001b[@-Z\\_]');
 
-final RegExp _sgrWithStyle = RegExp(r'\u001b\[[0-9;]*m');
+final RegExp _sgrWithStyle = RegExp(r'\u001b\[[0-9;:]*m');
 
-final RegExp _sgr = RegExp(r'\u001b\[([0-9;]*)m');
+final RegExp _sgr = RegExp(r'\u001b\[([0-9;:]*)m');
 
 String _stripEscapes(String input) => input.replaceAll(_nonSgrEscape, '');
 
@@ -181,9 +181,24 @@ String? _resolve256(num? value) {
   return ansi256Color(value);
 }
 
+// Colon sub-parameters: `38:2::r:g:b` is the same as the semicolon form, `4:n` is an underline style.
+String _flattenSubParams(String params) {
+  if (!params.contains(':')) return params;
+  return params
+      .split(';')
+      .map((part) {
+        if (!part.contains(':')) return part;
+        final pieces = part.split(':');
+        if (const {'38', '48', '58'}.contains(pieces.first)) return pieces.where((p) => p.isNotEmpty).join(';');
+        if (pieces.first == '4' && pieces.length > 1 && pieces[1] == '0') return '24';
+        return pieces.first;
+      })
+      .join(';');
+}
+
 AnsiStyle _applySgr(AnsiStyle style, String params) {
   final codes = <num>[
-    for (final part in (params.isEmpty ? '0' : params).split(';'))
+    for (final part in (params.isEmpty ? '0' : _flattenSubParams(params)).split(';'))
       if (part.isNotEmpty) num.parse(part),
   ];
   num? at(int index) => index < codes.length ? codes[index] : null;

@@ -4,6 +4,7 @@ import '../design/design.dart';
 import '../logic/git_patch.dart';
 import '../ui/controls/checkbox.dart';
 import '../ui/core/interaction.dart';
+import '../ui/core/tooltip.dart';
 import '../ui/reusables/modal_kit.dart';
 import 'diff_body.dart';
 import 'git_actions.dart';
@@ -49,13 +50,31 @@ class GitPartialNote extends StatelessWidget {
 }
 
 /// The diff rows with a checkbox per hunk and per changed line. [selection] holds row indexes.
-class GitPartialDiffSliver extends StatelessWidget {
+class GitPartialDiffSliver extends StatefulWidget {
   const GitPartialDiffSliver({super.key, required this.rows, required this.selection, required this.onChanged, this.enabled = true});
 
   final List<DiffRow> rows;
   final Set<int> selection;
   final ValueChanged<Set<int>> onChanged;
   final bool enabled;
+
+  @override
+  State<GitPartialDiffSliver> createState() => _GitPartialDiffSliverState();
+}
+
+class _GitPartialDiffSliverState extends State<GitPartialDiffSliver> {
+  final DiffHScroll _scroll = DiffHScroll();
+
+  List<DiffRow> get rows => widget.rows;
+  Set<int> get selection => widget.selection;
+  ValueChanged<Set<int>> get onChanged => widget.onChanged;
+  bool get enabled => widget.enabled;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   void _toggle(Iterable<int> indexes, bool on) {
     final next = {...selection};
@@ -71,6 +90,7 @@ class GitPartialDiffSliver extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = GhTheme.of(context);
     final boxWidth = theme.space(6);
+    _scroll.measure(context, theme, rows);
     return SliverPadding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       sliver: SliverVariedExtentList.builder(
@@ -104,7 +124,9 @@ class GitPartialDiffSliver extends StatelessWidget {
                 width: boxWidth,
                 child: Center(child: box),
               ),
-              Expanded(child: DiffRowView(row: row)),
+              Expanded(
+                child: DiffRowView(row: row, scroll: _scroll),
+              ),
             ],
           );
         },
@@ -155,14 +177,17 @@ class GitPartialBar extends StatelessWidget {
             ),
           ),
           if (count > 0)
-            GhPressable(
-              key: const ValueKey('git-partial-clear'),
-              onPressed: onClear,
-              semanticLabel: gitTr('partial_clear'),
-              borderRadius: BorderRadius.circular(theme.radiusItem),
-              builder: (context, states) => Padding(
-                padding: EdgeInsets.all(theme.space(1.5)),
-                child: GhIcon(GhIcons.x, size: theme.space(4), color: states.highlighted ? theme.ink : theme.mutedText(0.7)),
+            GhTooltip(
+              message: gitTr('partial_clear'),
+              child: GhPressable(
+                key: const ValueKey('git-partial-clear'),
+                onPressed: onClear,
+                semanticLabel: gitTr('partial_clear'),
+                borderRadius: BorderRadius.circular(theme.radiusItem),
+                builder: (context, states) => Padding(
+                  padding: EdgeInsets.all(theme.space(1.5)),
+                  child: GhIcon(GhIcons.x, size: theme.space(4), color: states.highlighted ? theme.ink : theme.mutedText(0.7)),
+                ),
               ),
             ),
         ],

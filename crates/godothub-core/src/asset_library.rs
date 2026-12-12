@@ -151,9 +151,14 @@ pub(crate) fn client() -> Result<reqwest::Client, String> {
 }
 
 pub(crate) async fn fetch_detail(http: &reqwest::Client, asset_id: &str) -> Option<AssetDetail> {
+    if asset_id.is_empty() || asset_id.contains(['/', '\\', '?', '#', '%']) || asset_id.contains(char::is_whitespace) {
+        return None;
+    }
     http.get(format!("{ASSET_LIB_API}/asset/{asset_id}"))
         .send()
         .await
+        .ok()?
+        .error_for_status()
         .ok()?
         .json::<AssetDetail>()
         .await
@@ -810,14 +815,12 @@ async fn download_and_merge(
     download_url: &str,
     target: &InstallTarget,
 ) -> Result<InstallAssetResult, String> {
-    let temp_key = asset_id.replace([':', '/', '\\'], "_");
+    let temp_key = format!("{}-{}", asset_id.replace([':', '/', '\\'], "_"), uuid::Uuid::new_v4().simple());
     let temp_dir = std::env::temp_dir().join(format!("godothub-asset-{temp_key}"));
     let zip_path = std::env::temp_dir().join(format!("godothub-asset-{temp_key}.zip"));
-    let _ = crate::templates::remove_dir_force(&temp_dir);
-    let _ = fs::remove_file(&zip_path);
     fs::create_dir_all(&temp_dir).map_err(|e| e.to_string())?;
 
-    let merge_result = download_to_file(
+    let downloaded = download_to_file(
         app,
         http,
         download_url,
@@ -826,13 +829,28 @@ async fn download_and_merge(
         &detail.title,
         Some(MAX_ASSET_DOWNLOAD_BYTES),
     )
-    .await
-    .and_then(|_| extract_zip(&zip_path, &temp_dir))
-    .and_then(|_| {
-        let root = find_content_root(&temp_dir);
-        let folders = addon_folders(&root);
-        merge_asset_into(&root, target.dir()).map(|_| folders)
-    })
+    .await;
+    let merged = match downloaded {
+        Err(e) => Err(e),
+        Ok(_) => {
+            let (zip, temp, dest) = (zip_path.clone(), temp_dir.clone(), target.dir().to_path_buf());
+            let into_template = matches!(target, InstallTarget::Template { .. });
+            tokio::task::spawn_blocking(move || {
+                extract_zip(&zip, &temp)?;
+                let root = find_content_root(&temp);
+                let folders = addon_folders(&root);
+                merge_asset_into(&root, &dest)?;
+                if into_template {
+                    crate::templates::merge_asset_into_scan_copy(&dest, &root)?;
+                }
+                Ok::<_, String>(folders)
+            })
+            .await
+            .map_err(|e| e.to_string())
+            .and_then(|r| r)
+        }
+    };
+    let merge_result = merged
     .map(|addon_folders| InstallAssetResult {
         asset_id: asset_id.to_string(),
         title: detail.title.clone(),
@@ -911,12 +929,18 @@ pub(crate) async fn resolve_store_download_url(
     publisher_slug: &str,
     asset_slug: &str,
 ) -> Result<String, String> {
+    let plain = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
+    if !plain(publisher_slug) || !plain(asset_slug) || publisher_slug == ".." || asset_slug == ".." {
+        return Err("This asset has an invalid address".into());
+    }
     let releases: Vec<StoreRelease> = http
         .get(format!(
             "{ASSET_STORE_API}/releases/{publisher_slug}/{asset_slug}/"
         ))
         .send()
         .await
+        .map_err(|e| e.to_string())?
+        .error_for_status()
         .map_err(|e| e.to_string())?
         .json()
         .await
@@ -1048,11 +1072,9 @@ async fn download_and_install(
     asset_id: &str,
     download_url: &str,
 ) -> Result<ProjectTemplate, String> {
-    let temp_key = asset_id.replace([':', '/', '\\'], "_");
+    let temp_key = format!("{}-{}", asset_id.replace([':', '/', '\\'], "_"), uuid::Uuid::new_v4().simple());
     let temp_dir = std::env::temp_dir().join(format!("godothub-asset-{temp_key}"));
     let zip_path = std::env::temp_dir().join(format!("godothub-asset-{temp_key}.zip"));
-    let _ = crate::templates::remove_dir_force(&temp_dir);
-    let _ = fs::remove_file(&zip_path);
     fs::create_dir_all(&temp_dir).map_err(|e| e.to_string())?;
 
     let extract_result = download_to_file(
@@ -1098,7 +1120,7 @@ pub async fn update_template_from_asset(app: AppHandle, template_id: String) -> 
         .ok_or_else(|| format!("Could not fetch asset {asset_id} from the Asset Library"))?;
     let download_url = detail.download_url.clone().ok_or("This asset has no download URL")?;
     emit_asset_queued(&app, &detail);
-    let temp_key = asset_id.replace([':', '/', '\\'], "_");
+    let temp_key = format!("{}-{}", asset_id.replace([':', '/', '\\'], "_"), uuid::Uuid::new_v4().simple());
     let temp_dir = std::env::temp_dir().join(format!("godothub-template-update-{temp_key}"));
     let zip_path = std::env::temp_dir().join(format!("godothub-template-update-{temp_key}.zip"));
     let _ = crate::templates::remove_dir_force(&temp_dir);

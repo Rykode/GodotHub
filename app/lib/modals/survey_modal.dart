@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../design/design.dart';
@@ -33,7 +36,19 @@ class _SurveyModalState extends State<SurveyModal> {
     super.initState();
     for (final q in widget.survey.questions) {
       if (q.type == SurveyQuestionType.text) {
-        _texts[q.id] = TextEditingController()..addListener(() => setState(() {}));
+        final controller = TextEditingController();
+        controller.addListener(() {
+          final text = controller.text;
+          if (text.length > surveyMaxText) {
+            controller.value = TextEditingValue(
+              text: text.substring(0, surveyMaxText),
+              selection: const TextSelection.collapsed(offset: surveyMaxText),
+            );
+            return;
+          }
+          setState(() {});
+        });
+        _texts[q.id] = controller;
       }
     }
   }
@@ -70,7 +85,12 @@ class _SurveyModalState extends State<SurveyModal> {
       if (!mounted) return;
       setState(() {
         _sending = false;
-        _error = e is Exception ? e.toString().replaceFirst(RegExp(r'^\w*Exception: '), '') : 'Could not send your answers.';
+        _error = switch (e) {
+          TimeoutException() => 'The survey server did not answer in time. Try again later.',
+          SocketException() => 'Could not reach the survey server. Check your connection.',
+          Exception() => e.toString().replaceFirst(RegExp(r'^\w*Exception: '), ''),
+          _ => 'Could not send your answers.',
+        };
       });
     }
   }
@@ -123,7 +143,7 @@ class _SurveyModalState extends State<SurveyModal> {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: theme.space(2),
       children: [
-        Text(q.text, style: theme.text(size: GhTextSize.sm, weight: GhWeight.medium)),
+        Text(q.required ? '${q.text} *' : q.text, style: theme.text(size: GhTextSize.sm, weight: GhWeight.medium)),
         LayoutBuilder(
           builder: (context, constraints) {
             if (constraints.maxWidth < theme.rem(30) || q.options.length > 4) {
@@ -144,6 +164,7 @@ class _SurveyModalState extends State<SurveyModal> {
 
   Widget _surveyBadge(GhTheme theme) {
     final count = widget.survey.questions.length;
+    final anyRequired = widget.survey.questions.any((q) => q.required);
     return Align(
       alignment: AlignmentDirectional.centerStart,
       child: Container(
@@ -154,7 +175,7 @@ class _SurveyModalState extends State<SurveyModal> {
           border: Border.all(color: theme.accent.withValues(alpha: 0.4)),
         ),
         child: Text(
-          'Survey · $count ${count == 1 ? 'question' : 'questions'} · optional',
+          'Survey · $count ${count == 1 ? 'question' : 'questions'} · ${anyRequired ? '* required' : 'optional'}',
           style: theme.text(size: GhTextSize.x2s, weight: GhWeight.semibold, color: theme.accentBright),
         ),
       ),
@@ -183,7 +204,7 @@ class _SurveyModalState extends State<SurveyModal> {
           children: [
             _surveyBadge(theme),
             Text(
-              '${intro == null ? '' : '$intro '}\nYour answers go to me (Ryko) only. They are sent with a random ID, '
+              '${intro == null || intro.trim().isEmpty ? '' : '${intro.trim()}\n\n'}Your answers go to me (Ryko) only. They are sent with a random ID, '
               'the app version and your operating system. Nothing about you or your projects.',
               style: theme.text(size: GhTextSize.sm, color: theme.muted, lineHeight: 1.625),
             ),

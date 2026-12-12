@@ -12,6 +12,36 @@ pub struct IdentifierMigration {
     pub failed: usize,
 }
 
+fn copy_recursive(from: &Path, to: &Path) -> std::io::Result<()> {
+    if from.is_dir() {
+        fs::create_dir_all(to)?;
+        for entry in fs::read_dir(from)? {
+            let entry = entry?;
+            copy_recursive(&entry.path(), &to.join(entry.file_name()))?;
+        }
+        Ok(())
+    } else {
+        fs::copy(from, to).map(|_| ())
+    }
+}
+
+/// Renames, and falls back to copy-then-delete when the rename fails (another drive, a file held open).
+/// A failed copy removes what it wrote so a retry starts clean.
+fn move_entry(from: &Path, to: &Path) -> std::io::Result<()> {
+    if fs::rename(from, to).is_ok() {
+        return Ok(());
+    }
+    if let Err(e) = copy_recursive(from, to) {
+        let _ = if to.is_dir() { fs::remove_dir_all(to) } else { fs::remove_file(to) };
+        return Err(e);
+    }
+    if from.is_dir() {
+        fs::remove_dir_all(from)
+    } else {
+        fs::remove_file(from)
+    }
+}
+
 pub fn migrate_app_data(new_dir: &Path, old_dir: &Path) -> IdentifierMigration {
     let mut result = IdentifierMigration::default();
     let Ok(entries) = fs::read_dir(old_dir) else {
@@ -26,7 +56,7 @@ pub fn migrate_app_data(new_dir: &Path, old_dir: &Path) -> IdentifierMigration {
 
         let dest = new_dir.join(&name);
         if !dest.exists() {
-            match fs::rename(&from, &dest) {
+            match move_entry(&from, &dest) {
                 Ok(()) => result.moved += 1,
                 Err(_) => result.failed += 1,
             }
@@ -47,7 +77,7 @@ pub fn migrate_app_data(new_dir: &Path, old_dir: &Path) -> IdentifierMigration {
                 counter += 1;
             }
         };
-        match fs::rename(&from, &aside) {
+        match move_entry(&from, &aside) {
             Ok(()) => result.kept += 1,
             Err(_) => result.failed += 1,
         }

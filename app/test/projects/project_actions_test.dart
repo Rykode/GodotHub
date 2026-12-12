@@ -297,6 +297,7 @@ void main() {
       await tester.tap(find.bySemanticsLabel('${ghTr('remove_tag')}: alpha'));
       await settle(tester, 3);
       expect(find.text('alpha'), findsNothing);
+      await tester.enterText(find.byType(TextField).first, '');
       await tester.tap(find.byKey(const ValueKey('tag-manager-save')));
       await settle(tester);
       expect(saved, ['beta']);

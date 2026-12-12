@@ -69,7 +69,7 @@ fn parse_windows_process_output(output: &str) -> Vec<RunningProcess> {
         .lines()
         .filter_map(|line| {
             let (pid, command_line) = line.split_once('\t')?;
-            let pid = pid.trim().parse().ok()?;
+            let pid = pid.trim().trim_start_matches('\u{feff}').parse().ok()?;
             let project_path = parse_path_arg(command_line.trim())?;
             Some(RunningProcess {
                 pid,
@@ -162,6 +162,7 @@ pub(crate) fn find_running_godot_processes() -> Result<Vec<RunningProcess>, Stri
         use std::os::windows::process::CommandExt;
 
         const POWERSHELL_QUERY: &str = r#"
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 $processes = if (Get-Command Get-CimInstance -ErrorAction SilentlyContinue) {
     Get-CimInstance Win32_Process -Filter "Name LIKE 'Godot%'"
 } else {
@@ -242,7 +243,7 @@ fn linux_proc_processes() -> Option<Vec<RunningProcess>> {
             continue;
         };
         let text = String::from_utf8_lossy(&raw);
-        let args: Vec<&str> = text.split(' ').filter(|arg| !arg.is_empty()).collect();
+        let args: Vec<&str> = text.split('\0').filter(|arg| !arg.is_empty()).collect();
         let command_line = args.join(" ");
         if !command_line.to_ascii_lowercase().contains("godot") {
             continue;
@@ -271,15 +272,55 @@ fn exact_path_arg(args: &[&str]) -> Option<String> {
     None
 }
 
+/// Like `Command::output`, but kills the child when it runs past `timeout`. Standard input is closed.
+pub(crate) fn output_with_timeout(mut cmd: Command, timeout: std::time::Duration) -> Result<std::process::Output, String> {
+    use std::io::Read;
+    cmd.stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    let mut child = cmd.spawn().map_err(|e| format!("Failed to run the command: {e}"))?;
+    fn drain<R: Read + Send + 'static>(pipe: Option<R>) -> std::thread::JoinHandle<Vec<u8>> {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            if let Some(mut pipe) = pipe {
+                let _ = pipe.read_to_end(&mut buf);
+            }
+            buf
+        })
+    }
+    let out = drain(child.stdout.take());
+    let err = drain(child.stderr.take());
+    let deadline = std::time::Instant::now() + timeout;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if std::time::Instant::now() < deadline => std::thread::sleep(std::time::Duration::from_millis(25)),
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("The command did not respond in time.".to_string());
+            }
+            Err(e) => return Err(format!("Failed to run the command: {e}")),
+        }
+    };
+    Ok(std::process::Output {
+        status,
+        stdout: out.join().unwrap_or_default(),
+        stderr: err.join().unwrap_or_default(),
+    })
+}
+
 pub(crate) fn process_liveness(pid: u32) -> ProcessLiveness {
     #[cfg(target_os = "windows")]
     {
         use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_INVALID_PARAMETER};
         use windows_sys::Win32::System::Threading::{
-            GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+            GetExitCodeProcess, OpenProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION,
+            PROCESS_SYNCHRONIZE,
         };
+        use windows_sys::Win32::Foundation::{STILL_ACTIVE, WAIT_OBJECT_0};
 
-        let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+        let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE, 0, pid) };
         if handle.is_null() {
             return if unsafe { GetLastError() } == ERROR_INVALID_PARAMETER {
                 ProcessLiveness::Exited
@@ -287,12 +328,16 @@ pub(crate) fn process_liveness(pid: u32) -> ProcessLiveness {
                 ProcessLiveness::Unknown
             };
         }
+        // A signaled process handle means it ended, even when its exit code happens to be 259.
+        let waited = unsafe { WaitForSingleObject(handle, 0) };
         let mut exit_code = 0u32;
         let queried = unsafe { GetExitCodeProcess(handle, &mut exit_code) != 0 };
         unsafe { CloseHandle(handle) };
-        if !queried {
+        if waited == WAIT_OBJECT_0 {
+            ProcessLiveness::Exited
+        } else if !queried {
             ProcessLiveness::Unknown
-        } else if exit_code == 259 {
+        } else if exit_code == STILL_ACTIVE as u32 {
             ProcessLiveness::Alive
         } else {
             ProcessLiveness::Exited
@@ -316,19 +361,20 @@ pub(crate) fn process_liveness(pid: u32) -> ProcessLiveness {
 pub(crate) fn exit_code(pid: u32) -> Option<i32> {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{
-        GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+        GetExitCodeProcess, OpenProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION,
+        PROCESS_SYNCHRONIZE,
     };
+    use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
 
-    const STILL_ACTIVE: u32 = 259;
-
-    let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+    let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE, 0, pid) };
     if handle.is_null() {
         return None;
     }
+    let ended = unsafe { WaitForSingleObject(handle, 0) } == WAIT_OBJECT_0;
     let mut code = 0u32;
     let queried = unsafe { GetExitCodeProcess(handle, &mut code) != 0 };
     unsafe { CloseHandle(handle) };
-    (queried && code != STILL_ACTIVE).then_some(code as i32)
+    (queried && ended).then_some(code as i32)
 }
 
 #[cfg(unix)]
@@ -379,6 +425,31 @@ pub(crate) fn terminate_process(pid: u32) -> Result<(), String> {
 #[cfg(test)]
 mod liveness_tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn cmdline_is_split_on_nul() {
+        let raw = b"godot\0--path\0/home/u/My Game\0";
+        let text = String::from_utf8_lossy(raw);
+        let args: Vec<&str> = text.split('\0').filter(|arg| !arg.is_empty()).collect();
+        assert_eq!(args, ["godot", "--path", "/home/u/My Game"]);
+    }
+
+    #[test]
+    fn source_has_no_raw_nul_bytes() {
+        assert!(!include_bytes!("process.rs").contains(&0u8));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_process_that_exited_with_259_reads_as_exited() {
+        let mut child = std::process::Command::new("cmd").args(["/C", "exit 259"]).spawn().unwrap();
+        let pid = child.id();
+        child.wait().unwrap();
+        // The handle can only be opened while something still holds it; a finished, dropped
+        // child reads as exited either way.
+        assert_eq!(process_liveness(pid), ProcessLiveness::Exited);
+    }
 
     #[test]
     fn a_process_that_is_gone_reads_as_exited() {

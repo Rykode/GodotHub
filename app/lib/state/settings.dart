@@ -206,11 +206,20 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
       try {
         final saved = await SettingsApi.update(pending);
         if (_pending == null && ref.mounted) state = AsyncData(saved);
+      } catch (_) {
+        // keep the unsaved value so the next flush retries it
+        _pending ??= pending;
+        rethrow;
       } finally {
         _saving = false;
       }
     }();
     _savePromise = cycle;
+    void clearPromise([Object? _]) {
+      if (identical(_savePromise, cycle)) _savePromise = null;
+    }
+
+    cycle.then<void>(clearPromise, onError: clearPromise);
     return cycle;
   }
 
@@ -233,7 +242,11 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
     _saveTimer?.cancel();
     _saveTimer = null;
     final inFlight = _savePromise;
-    if (inFlight != null) await inFlight;
+    if (inFlight != null) {
+      try {
+        await inFlight;
+      } catch (_) {}
+    }
     _pending = null;
     final defaults = await SettingsApi.reset();
     if (ref.mounted) state = AsyncData(defaults);

@@ -36,6 +36,7 @@ ProjectTimeSessions tracked(ProjectTime? t) => ProjectTimeSessions(
 );
 
 late FakeGitRepo repo;
+late FakeRustApi rust;
 
 /// Hashes asked of the core, in order.
 List<String> get requested => [for (final call in repo.commitTimeCalls) ...call];
@@ -52,7 +53,8 @@ void main() {
   setUp(() async {
     await setUpTestI18n();
     repo = FakeGitRepo();
-    repo.install(installFakeRust());
+    rust = installFakeRust();
+    repo.install(rust);
   });
 
   void fake(ProjectTime? time, Map<String, CommitStamp> stamps) {
@@ -259,5 +261,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Tracked play time: ≈ 1h'), findsOneWidget);
     expect(find.textContaining('previous commit'), findsOneWidget);
+  });
+
+  test('a lookup that failed is asked again, not remembered as no answer', () async {
+    fake(oldTime, {h('r'): CommitStamp(timeSeconds: sec(day2.add(const Duration(days: 1))))});
+    var failing = true;
+    final answer = repo.commitTimeOverrides;
+    rust.on('crateApiGitGitCommitTimes', ({required String path, required List<String> hashes}) async {
+      if (failing) throw 'repository busy';
+      return [
+        for (final hash in hashes)
+          if (answer.containsKey(hash)) answer[hash]!,
+      ];
+    });
+    final resolver = CommitPlaytimeResolver('/repo');
+    expect(await resolver.resolve(h('r')), isNull);
+    expect(resolver.answered(h('r')), isFalse);
+    failing = false;
+    expect(await resolver.resolve(h('r')), isNotNull);
   });
 }

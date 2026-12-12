@@ -81,13 +81,25 @@ class Survey {
         id: id,
         title: title,
         intro: json['intro'] as String?,
-        expires: expires is String ? DateTime.tryParse(expires) : null,
+        expires: expires is String ? _parseExpires(expires) : null,
         questions: questions,
       );
     } catch (_) {
       return null;
     }
   }
+}
+
+/// A date without a time lasts through the end of that day in UTC.
+DateTime? _parseExpires(String value) {
+  final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(value.trim());
+  if (match == null) return DateTime.tryParse(value);
+  final year = int.parse(match[1]!);
+  final month = int.parse(match[2]!);
+  final day = int.parse(match[3]!);
+  final parsed = DateTime.utc(year, month, day);
+  if (parsed.month != month || parsed.day != day) return null;
+  return DateTime.utc(year, month, day, 23, 59, 59, 999, 999);
 }
 
 Future<Survey?> fetchActiveSurvey({String endpoint = surveyEndpoint}) async {

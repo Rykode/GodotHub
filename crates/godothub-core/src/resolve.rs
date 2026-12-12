@@ -140,8 +140,36 @@ pub fn resolve_engine(
 
 pub fn installed_sorted(base: &Path) -> Vec<InstalledGodotVersion> {
     let mut list = crate::godot_versions::read_registry_at(base);
-    list.sort_by(|a, b| b.tag.cmp(&a.tag));
+    list.sort_by(|a, b| compare_tags(&b.tag, &a.tag));
     list
+}
+
+/// Orders tags by version number, then by stage (dev < alpha < beta < rc < stable), so `4.10`
+/// sorts above `4.9`, which a plain string compare gets wrong.
+pub fn compare_tags(a: &str, b: &str) -> std::cmp::Ordering {
+    fn key(tag: &str) -> (Vec<u64>, u8, u64, bool) {
+        let tag = tag.trim().trim_start_matches('v');
+        let mono = tag.ends_with("-mono");
+        let tag = tag.trim_end_matches("-mono");
+        let (number, stage) = tag.split_once('-').unwrap_or((tag, "stable"));
+        let numbers = number.split('.').map(|part| part.parse::<u64>().unwrap_or(0)).collect();
+        let split = stage.find(|c: char| c.is_ascii_digit()).unwrap_or(stage.len());
+        let (name, count) = stage.split_at(split);
+        let rank = match name {
+            "dev" => 0,
+            "alpha" => 1,
+            "beta" => 2,
+            "rc" => 3,
+            _ => 4,
+        };
+        (numbers, rank, count.parse().unwrap_or(0), mono)
+    }
+    let (mut left, mut right) = (key(a), key(b));
+    // 4.4 and 4.4.0 are the same release.
+    let width = left.0.len().max(right.0.len());
+    left.0.resize(width, 0);
+    right.0.resize(width, 0);
+    left.cmp(&right).then_with(|| a.cmp(b))
 }
 
 #[cfg(test)]
@@ -150,6 +178,15 @@ mod tests {
 
     fn installed<'a>(tags: &'a [&'a str]) -> impl Fn(&str) -> bool + 'a {
         move |tag: &str| tags.contains(&tag)
+    }
+
+    #[test]
+    fn tags_sort_numerically() {
+        use std::cmp::Ordering::Greater;
+        assert_eq!(compare_tags("4.10-stable", "4.9-stable"), Greater);
+        assert_eq!(compare_tags("4.4-stable", "4.4-rc1"), Greater);
+        assert_eq!(compare_tags("4.4-rc10", "4.4-rc2"), Greater);
+        assert_eq!(compare_tags("4.3.1-stable", "4.3-stable"), Greater);
     }
 
     #[test]

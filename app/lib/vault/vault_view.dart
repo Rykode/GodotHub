@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../logic/friendly_error.dart';
 import '../api/vault.dart';
 import '../design/design.dart';
 import '../logic/locale.dart';
@@ -93,7 +94,8 @@ class _VaultViewState extends ConsumerState<VaultView> {
   bool _loaded = false;
   String? _loadError;
   List<String> _activeTags = const [];
-  bool _deleting = false;
+  final Set<String> _deleting = {};
+  int _loadSeq = 0;
   late VaultSort _sort = VaultSort.parse(_prefs.getItem(vaultSortKey));
 
   UiPrefsStore get _prefs => widget.prefs ?? UiPrefsStore.instance;
@@ -118,23 +120,24 @@ class _VaultViewState extends ConsumerState<VaultView> {
   }
 
   Future<void> _load() async {
+    final seq = ++_loadSeq;
     try {
       final items = await VaultApi.list();
-      if (mounted) {
+      if (mounted && seq == _loadSeq) {
         setState(() {
           _items = items;
           _loadError = null;
         });
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && seq == _loadSeq) {
         setState(() {
           _items = const [];
-          _loadError = '$e';
+          _loadError = friendlyError(e);
         });
       }
     }
-    if (mounted) setState(() => _loaded = true);
+    if (mounted && seq == _loadSeq) setState(() => _loaded = true);
   }
 
   void _retry() {
@@ -196,15 +199,14 @@ class _VaultViewState extends ConsumerState<VaultView> {
       description: item.name.isNotEmpty ? ghTr('vault_delete_desc', args: {'name': item.name}) : ghTr('cannot_undo'),
       confirmLabel: ghTr('delete'),
     );
-    if (!ok || _deleting) return;
-    _deleting = true;
+    if (!ok || !_deleting.add(item.id)) return;
     try {
       await VaultApi.delete(item.id);
       if (mounted) setState(() => _items = _items.where((i) => i.id != item.id).toList());
     } catch (e) {
-      ghToasts.pushToast(GhToastType.error, '$e');
+      ghToasts.pushToast(GhToastType.error, friendlyError(e));
     } finally {
-      _deleting = false;
+      _deleting.remove(item.id);
     }
   }
 
@@ -285,7 +287,7 @@ class _VaultViewState extends ConsumerState<VaultView> {
               spacing: theme.space(1.5),
               children: [
                 Text(
-                  '${ghTr('sort')}:',
+                  ghTr('versions:label_colon', args: {'label': ghTr('sort')}),
                   style: theme.text(size: GhTextSize.xs, color: theme.muted),
                 ),
                 Text(

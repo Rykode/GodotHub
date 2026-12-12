@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api/asset_library.dart';
 import '../design/design.dart';
 import '../src/rust/api/types.dart';
+import '../ui/core/button.dart';
 import '../ui/core/i18n.dart';
 import '../ui/feedback/confirm_dialog.dart';
 import '../ui/feedback/modal_shell.dart';
@@ -42,7 +43,7 @@ class _ProjectAddonsModalState extends State<ProjectAddonsModal> {
     } catch (reason) {
       if (mounted) {
         setState(() {
-          _addons = const [];
+          _addons ??= const [];
           _error = '$reason';
         });
       }
@@ -212,9 +213,13 @@ class _ProjectAddonsModalState extends State<ProjectAddonsModal> {
       title: _t('title'),
       maxWidth: GhModalWidth.x2l,
       bodyHeight: GhModalShell.tallBodyHeight(context),
-      onClose: widget.onClose,
+      onClose: _updating != null ? null : widget.onClose,
       footer: ghModalActions(
-        primary: GhOutlineAction(onPressed: widget.onClose, label: context.tr.common.close),
+        primary: GhButton(
+          onPressed: _updating != null ? null : widget.onClose,
+          label: context.tr.common.close,
+          variant: GhButtonVariant.primary,
+        ),
       ),
       child: GhScrollView(
         padding: EdgeInsets.all(theme.space(6)),

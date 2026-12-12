@@ -319,7 +319,8 @@ fn is_fresh(path: &Path, max_age: std::time::Duration) -> bool {
         .is_some_and(|age| age <= max_age)
 }
 
-pub(crate) fn prune_archive_cache(dir: &Path, max_files: usize, max_bytes: u64) {
+/// `keep` is never removed (the archive that was just downloaded, even when it alone is over the cap).
+pub(crate) fn prune_archive_cache(dir: &Path, max_files: usize, max_bytes: u64, keep: Option<&Path>) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
@@ -327,6 +328,12 @@ pub(crate) fn prune_archive_cache(dir: &Path, max_files: usize, max_bytes: u64) 
         .flatten()
         .filter_map(|e| {
             let meta = e.metadata().ok()?;
+            let modified = meta.modified().unwrap_or(std::time::UNIX_EPOCH);
+            // A download in progress; only a stale leftover is cleaned up.
+            let stale = modified.elapsed().is_ok_and(|age| age > ARCHIVE_CACHE_MAX_AGE);
+            if e.path().extension().is_some_and(|x| x == "part") && !stale {
+                return None;
+            }
             meta.is_file().then(|| {
                 (
                     e.path(),
@@ -340,7 +347,7 @@ pub(crate) fn prune_archive_cache(dir: &Path, max_files: usize, max_bytes: u64) 
     let mut total = 0u64;
     for (i, (path, _, len)) in files.iter().enumerate() {
         total += len;
-        if i >= max_files || total > max_bytes {
+        if (i >= max_files || total > max_bytes) && keep != Some(path.as_path()) {
             let _ = fs::remove_file(path);
         }
     }
@@ -357,7 +364,7 @@ async fn download_archive(
     let dest = archive_cache_file(app, url).ok_or("No cache folder is available")?;
     let dir = dest.parent().ok_or("No cache folder is available")?;
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let partial = dest.with_extension("part");
+    let partial = dest.with_extension(format!("{}.part", uuid::Uuid::new_v4().simple()));
     let resp = http
         .get(url)
         .header(reqwest::header::ACCEPT_ENCODING, "identity")
@@ -396,7 +403,7 @@ async fn download_archive(
         let _ = fs::remove_file(&partial);
         return Err(error.to_string());
     }
-    prune_archive_cache(dir, ARCHIVE_CACHE_MAX_FILES, ARCHIVE_CACHE_MAX_BYTES);
+    prune_archive_cache(dir, ARCHIVE_CACHE_MAX_FILES, ARCHIVE_CACHE_MAX_BYTES, Some(&dest));
     Ok(dest)
 }
 
@@ -702,10 +709,12 @@ mod tests {
             fs::write(dir.join(format!("{i}.zip")), vec![0u8; 10]).unwrap();
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
-        prune_archive_cache(&dir, 3, 1_000);
+        prune_archive_cache(&dir, 3, 1_000, None);
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 3);
         assert!(dir.join("4.zip").exists() && !dir.join("0.zip").exists());
-        prune_archive_cache(&dir, 10, 15);
+        prune_archive_cache(&dir, 10, 15, None);
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        prune_archive_cache(&dir, 10, 1, Some(&dir.join("4.zip")));
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
         fs::remove_dir_all(&dir).unwrap();
     }

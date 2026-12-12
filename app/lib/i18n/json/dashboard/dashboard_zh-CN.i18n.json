@@ -92,5 +92,13 @@
   "dashboard_range_monthly": "月",
   "dashboard_range_yearly": "年",
   "dashboard_activity_tracked": "已记录",
-  "dashboard_activity_peak": "峰值"
+  "dashboard_activity_peak": "峰值",
+  "unit_kb": "KB",
+  "unit_mb": "MB",
+  "unit_gb": "GB",
+  "unit_h": "h",
+  "unit_m": "m",
+  "unit_s": "s",
+  "time_am": "AM",
+  "time_pm": "PM"
 }

@@ -394,4 +394,231 @@ void main() {
     expect(controller.aheadBehind!.ahead, BigInt.from(3));
     expect(refreshes(), 1);
   });
+
+  group('staging, branch loading and restore edge cases', () {
+    test('commit decides whether to stage everything from git, not from the cached list', () async {
+      final repo = FakeGitRepo(
+        files: const [GitChangedFile(path: 'a.gd', status: 'M ')],
+      )..install(rust);
+      final controller = controllerFor(base.demo);
+      await controller.start();
+      repo.files = const [GitChangedFile(path: 'a.gd', status: ' M')];
+      await controller.commit('msg');
+      expect(repo.calls, containsAllInOrder(['stage:.', 'commit:msg']));
+    });
+
+    test('commit does not stage unmerged files, which would mark them resolved', () async {
+      final repo = FakeGitRepo(
+        files: const [GitChangedFile(path: 'a.gd', status: 'UU')],
+      )..install(rust);
+      final controller = controllerFor(base.demo);
+      await controller.start();
+      await controller.commit('msg');
+      expect(repo.calls, isNot(contains('stage:.')));
+    });
+
+    test('an unmerged file is listed once, under Changes', () {
+      const conflicted = GitChangedFile(path: 'a.gd', status: 'UU');
+      expect(isStagedChange(conflicted), isFalse);
+      expect(isUnstagedChange(conflicted), isTrue);
+      expect(isConflictedStatus('AA'), isTrue);
+      expect(isConflictedStatus('M '), isFalse);
+      expect(isConflictedStatus('??'), isFalse);
+    });
+
+    test('unstaging a rename restores both paths; staging one adds only the new path', () async {
+      final repo = FakeGitRepo(
+        files: const [GitChangedFile(path: 'old.gd -> new.gd', status: 'RM')],
+      )..install(rust);
+      final controller = controllerFor(base.demo);
+      await controller.start();
+      await controller.unstageChange(controller.files.single);
+      expect(repo.calls, containsAllInOrder(['unstage:old.gd', 'unstage:new.gd']));
+      await controller.stageChange(controller.files.single);
+      expect(repo.calls.where((c) => c.startsWith('stage:')), ['stage:new.gd']);
+    });
+
+    test('discarding a rename discards both paths', () async {
+      final repo = FakeGitRepo(
+        files: const [GitChangedFile(path: 'old.gd -> new.gd', status: 'RM')],
+      )..install(rust);
+      final controller = controllerFor(base.demo);
+      await controller.start();
+      await controller.discardChange(controller.files.single);
+      expect(repo.calls, containsAllInOrder(['discard:old.gd', 'discard:new.gd']));
+      controller.setSafeDiscardEnabled(true);
+      await controller.discardChange(controller.files.single);
+      expect(repo.calls, contains('discard-safe:old.gd,new.gd'));
+    });
+
+    test('a branch that was created but could not be switched to is still listed', () async {
+      final repo = FakeGitRepo()..install(rust);
+      rust.on('crateApiGitGitCreateBranch', ({required String path, required String name}) async {
+        repo.branches = [...repo.branches, GitBranchInfo(name: name, isCurrent: false, hasUpstream: false)];
+      });
+      rust.on('crateApiGitGitSwitchBranch', ({required String path, required String name}) async => throw 'would overwrite changes');
+      final controller = controllerFor(base.demo);
+      await controller.start();
+      await expectLater(controller.createBranch('topic'), throwsA(contains('overwrite')));
+      expect(controller.branches.map((b) => b.name), contains('topic'));
+      expect(controller.busy, isNull);
+    });
+
+    test('a pull that fails on conflicts still reads the merge state again', () async {
+      final repo = FakeGitRepo(remotes: const [origin])..install(rust);
+      rust.on('crateApiGitGitPull', ({required String path}) async {
+        repo.merging = true;
+        repo.conflicts = const ['a.gd'];
+        throw 'CONFLICT (content): Merge conflict in a.gd';
+      });
+      final controller = controllerFor(base.demo);
+      await controller.start();
+      expect(controller.merging, isFalse);
+      await expectLater(controller.pull(), throwsA(contains('CONFLICT')));
+      expect(controller.merging, isTrue);
+      expect(controller.conflicts, ['a.gd']);
+    });
+
+    test('a failed first load of the branches is an error, and Retry reads them again', () async {
+      final repo = FakeGitRepo()..install(rust);
+      var failing = true;
+      rust.on('crateApiGitGitListBranches', ({required String path}) async {
+        if (failing) throw 'cannot list';
+        return repo.branches;
+      });
+      final controller = controllerFor(base.demo);
+      await controller.start();
+      expect(controller.branchesError, isTrue);
+      expect(controller.branches, isEmpty);
+      failing = false;
+      await controller.retryRefs();
+      expect(controller.branchesError, isFalse);
+      expect(controller.branches.single.name, 'main');
+    });
+
+    test('a Restore for another project runs in that project and leaves this one alone', () async {
+      final repo = FakeGitRepo()..install(rust);
+      final paths = <String>[];
+      rust.on('crateApiGitGitRestoreSnapshot', ({required String path, required String id}) async {
+        paths.add(path);
+        repo.calls.add('restore:$id');
+        return <String>[];
+      });
+      final controller = controllerFor(base.demo);
+      await controller.start();
+      final restore = controller.snapshotRestorer;
+      controller.switchProject(other, null);
+      await pumpEventQueue();
+      await restore('snap1');
+      expect(paths, [base.demo.path]);
+      expect(controller.busy, isNull);
+    });
+
+    test('commit to a pull request that fails before the commit goes back to the branch it started on', () async {
+      final repo = FakeGitRepo(
+        files: const [GitChangedFile(path: 'a.gd', status: ' M')],
+        remotes: const [origin],
+      )..install(rust);
+      rust.on('crateApiGitGitCommit', ({required String path, required String message, required bool amend}) async => throw 'hook failed');
+      final controller = controllerFor(base.demo);
+      await controller.start();
+      await expectLater(controller.commitToPullRequest('topic', 'msg', 'msg'), throwsA(contains('hook failed')));
+      expect(repo.calls, containsAllInOrder(['create:topic', 'switch:topic', 'switch:main', 'delete:topic']));
+      expect(controller.currentBranchName, 'main');
+    });
+
+    test('commit to a pull request that fails after the commit keeps the new branch and the commit', () async {
+      final repo = FakeGitRepo(
+        files: const [GitChangedFile(path: 'a.gd', status: ' M')],
+        remotes: const [origin],
+      )..install(rust);
+      rust.on('crateApiGitGitBranchPublish', ({required String path, required String name}) async => throw 'permission denied');
+      final controller = controllerFor(base.demo);
+      await controller.start();
+      var committed = false;
+      await expectLater(
+        controller.commitToPullRequest('topic', 'msg', 'msg', onCommitted: () => committed = true),
+        throwsA(contains('permission denied')),
+      );
+      expect(committed, isTrue);
+      expect(repo.calls, isNot(contains('delete:topic')));
+      expect(controller.currentBranchName, 'topic');
+    });
+
+    test('an external change to the refs reloads branches, stashes and tags', () async {
+      final repo = FakeGitRepo()..install(rust);
+      final controller = controllerFor(base.demo);
+      await controller.start();
+      repo.branches = const [
+        GitBranchInfo(name: 'main', isCurrent: false, hasUpstream: true),
+        GitBranchInfo(name: 'topic', isCurrent: true, hasUpstream: false),
+      ];
+      repo.stashes = [GitStashEntry(index: BigInt.zero, message: 'WIP')];
+      rust.emit(fakeEvent(AppEventKind.gitProjectChanged));
+      rust.emit(fakeEvent(AppEventKind.gitProjectChanged));
+      await Future<void>.delayed(gitRefsDebounce + const Duration(milliseconds: 200));
+      await pumpEventQueue();
+      expect(controller.currentBranchName, 'topic');
+      expect(controller.stashes.single.message, 'WIP');
+    });
+
+    test('auto-fetch takes the operation lock', () async {
+      final repo = FakeGitRepo(remotes: const [origin])..install(rust);
+      final slow = Completer<String>();
+      rust.on('crateApiGitGitFetch', ({required String path}) {
+        repo.calls.add('fetch');
+        return slow.future;
+      });
+      final controller = controllerFor(base.demo);
+      await controller.start();
+      controller.setAutoFetch(true);
+      await pumpEventQueue();
+      expect(controller.busy, 'auto-fetch');
+      slow.complete('');
+      await pumpEventQueue();
+      expect(controller.busy, isNull);
+    });
+
+    test('a user operation waits for a running auto-fetch instead of being refused', () async {
+      final repo = FakeGitRepo(remotes: const [origin])..install(rust);
+      final slow = Completer<String>();
+      rust.on('crateApiGitGitFetch', ({required String path}) {
+        repo.calls.add('fetch');
+        return slow.future;
+      });
+      final controller = controllerFor(base.demo);
+      await controller.start();
+      controller.setAutoFetch(true);
+      await pumpEventQueue();
+      expect(controller.busy, 'auto-fetch');
+      var pulled = false;
+      final pull = controller.pull().then((_) => pulled = true);
+      await pumpEventQueue();
+      expect(pulled, isFalse);
+      slow.complete('');
+      await pull;
+      expect(repo.calls, containsAllInOrder(['fetch', 'pull']));
+      expect(controller.busy, isNull);
+    });
+
+    testWidgets('a user operation is refused as busy when auto-fetch outlasts the wait', (tester) async {
+      final repo = FakeGitRepo(remotes: const [origin])..install(rust);
+      rust.on('crateApiGitGitFetch', ({required String path}) {
+        repo.calls.add('fetch');
+        return Completer<String>().future;
+      });
+      final controller = GitRepoController(project: base.demo);
+      addTearDown(controller.dispose);
+      await controller.start();
+      controller.setAutoFetch(true);
+      await tester.pump();
+      expect(controller.busy, 'auto-fetch');
+      Object? error;
+      controller.pull().catchError((Object e) {
+        error = e;
+      });
+      await tester.pump(gitAutoFetchUserWait + const Duration(seconds: 1));
+      expect(error, isA<StateError>());
+    });
+  });
 }

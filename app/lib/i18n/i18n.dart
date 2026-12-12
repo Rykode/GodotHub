@@ -181,7 +181,12 @@ TextDirection ghTextDirectionOf(String language) =>
     _rtlLanguages.contains(language.split(RegExp('[-_]')).first.toLowerCase()) ? TextDirection.rtl : TextDirection.ltr;
 
 TextDirection ghLayoutDirection(String language, {required bool rtlLayout}) =>
-    ghTextDirectionOf(language) == TextDirection.rtl && rtlLayout ? TextDirection.rtl : TextDirection.ltr;
+    ghStringsTextDirection(language) == TextDirection.rtl && rtlLayout ? TextDirection.rtl : TextDirection.ltr;
+
+/// Direction of the UI text for [language]. A tag with no translation shows the English strings,
+/// so it stays left to right even when the language itself is written right to left.
+TextDirection ghStringsTextDirection(String language) =>
+    ghAppLocaleFor(language) == null ? TextDirection.ltr : ghTextDirectionOf(language);
 
 AppLocale? ghAppLocaleFor(String language) {
   final normalized = language.replaceAll('_', '-').toLowerCase();

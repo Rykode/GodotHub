@@ -573,7 +573,7 @@ void main() {
       );
       expect(find.text(g('staged_changes')), findsOneWidget);
       expect(find.byType(GitChangeRow), findsNWidgets(2));
-      expect(find.text('U'), findsOneWidget);
+      expect(find.text('?'), findsOneWidget);
       await hover(tester, find.text('enemy.gd'));
       await tester.tap(labeled(g('stage_file')));
       await base.settle(tester);
@@ -982,6 +982,9 @@ void main() {
       expect(delete, findsOneWidget);
       await tester.tap(delete);
       await base.settle(tester);
+      expect(repo.calls, isNot(contains('delete:old')), reason: 'asks first');
+      await tester.tap(find.text(g('delete_branch')).last);
+      await base.settle(tester);
       expect(repo.calls, contains('delete:old'));
       await base.drainToasts(tester);
     });
@@ -1034,6 +1037,11 @@ void main() {
         await tester.pump(const Duration(milliseconds: 300));
         await tester.tap(find.descendant(of: find.byKey(ValueKey(index)), matching: find.bySemanticsLabel(label)));
         await base.settle(tester);
+        if (call.startsWith('drop')) {
+          expect(repo.calls, isNot(contains(call)), reason: 'asks first');
+          await tester.tap(find.text(g('drop_stash')).last);
+          await base.settle(tester);
+        }
         expect(repo.calls, contains(call));
         await base.drainToasts(tester);
       }
@@ -1547,5 +1555,117 @@ void main() {
         expect(tester.takeException(), isNull, reason: 'expanded split at ${entry.key}');
       });
     }
+  });
+
+  group('History cap, Commit and Stash button states, row menu and filter reset', () {
+    testWidgets('the History tab says when the list stops at the latest commits', (tester) async {
+      GitSidebar.lastTab = GitTab.history;
+      final many = [
+        for (var i = 0; i < 100; i++)
+          named('a${i.toString().padLeft(3, '0')}', 'Commit $i', 'Ryko', [if (i < 99) 'a${(i + 1).toString().padLeft(3, '0')}']),
+      ];
+      await pump(tester, FakeGitRepo(commits: many));
+      await tester.dragUntilVisible(find.byKey(const ValueKey('git-history-cap')), find.byType(CommitGraph), const Offset(0, -300));
+      expect(find.byKey(const ValueKey('git-history-cap')), findsOneWidget);
+    });
+
+    testWidgets('no cap line for a short history', (tester) async {
+      GitSidebar.lastTab = GitTab.history;
+      await pump(tester, FakeGitRepo(commits: [commit(0), commit(1)]));
+      expect(find.byKey(const ValueKey('git-history-cap')), findsNothing);
+    });
+
+    testWidgets('Commit stays off while there is nothing to commit', (tester) async {
+      await pump(tester, FakeGitRepo());
+      await tester.enterText(commitField, 'Something');
+      await tester.pump();
+      expect(commitButton(tester).onPressed, isNull);
+    });
+
+    testWidgets('an unmerged file is listed once, with a U', (tester) async {
+      await pump(
+        tester,
+        FakeGitRepo(
+          files: const [
+            GitChangedFile(path: 'a.gd', status: 'UU'),
+            GitChangedFile(path: 'b.gd', status: '??'),
+          ],
+        ),
+      );
+      expect(find.byType(GitChangeRow), findsNWidgets(2));
+      expect(find.text('U'), findsOneWidget);
+      expect(find.text('?'), findsOneWidget);
+      expect(find.text(g('staged_changes')), findsNothing);
+    });
+
+    testWidgets('Stash and Discard all are off when nothing has changed', (tester) async {
+      final repo = await pump(tester, FakeGitRepo(), safeDiscard: false);
+      await tester.tap(find.byKey(const ValueKey('git-tab-changes')), buttons: kSecondaryButton);
+      await base.settle(tester, 4);
+      await tester.tap(find.text(g('stash')));
+      await tester.tap(find.text(g('discard_all')));
+      await base.settle(tester);
+      expect(find.byType(GhConfirmDialog), findsNothing);
+      expect(repo.calls.where((c) => c == 'stash' || c.startsWith('discard')), isEmpty);
+    });
+
+    testWidgets('a History row has a visible menu button that opens the commit menu and not the commit', (tester) async {
+      GitSidebar.lastTab = GitTab.history;
+      await pump(tester, FakeGitRepo(commits: [named('aaa1111', 'Add enemy spawner', 'Ryko')]));
+      await tester.tap(find.byKey(ValueKey('commit-more-${'aaa1111'.padRight(40, '0')}')));
+      await base.settle(tester, 4);
+      expect(find.text(g('commit_copy_hash')), findsOneWidget);
+      expect(find.byType(CommitDetailsModal), findsNothing);
+      await tester.tap(find.text(g('commit_copy_hash')));
+      await base.settle(tester, 4);
+      await base.drainToasts(tester);
+    });
+
+    testWidgets('the filter is cleared once a commit has landed', (tester) async {
+      await pump(
+        tester,
+        FakeGitRepo(
+          files: const [
+            GitChangedFile(path: 'a.gd', status: ' M'),
+            GitChangedFile(path: 'b.gd', status: ' M'),
+          ],
+        ),
+      );
+      await tester.enterText(filterField, 'a.gd');
+      await tester.pump();
+      await tester.enterText(commitField, 'msg');
+      await tester.pump();
+      await commitWithKeyboard(tester);
+      await base.settle(tester, 6);
+      await base.drainToasts(tester);
+      expect(tester.widget<TextField>(filterField).controller!.text, isEmpty);
+    });
+
+    testWidgets('a failed first load of the branches shows an error with Retry', (tester) async {
+      GitSidebar.lastTab = GitTab.branches;
+      final repo = FakeGitRepo()..install(rust);
+      var failing = true;
+      rust.on('crateApiGitGitListBranches', ({required String path}) async {
+        if (failing) throw 'cannot list';
+        return repo.branches;
+      });
+      await tester.pumpWidget(const SizedBox());
+      await base.pumpHost(tester, settings: copySettings(baseSettings, setupComplete: true), body: sidebar());
+      await base.settle(tester);
+      expect(find.byType(GhStatePanel), findsWidgets);
+      expect(find.text(g('no_branches')), findsNothing);
+      failing = false;
+      await tester.tap(find.text(ghTr('retry')).first);
+      await base.settle(tester, 4);
+      expect(find.descendant(of: find.byType(GitBranchesTab), matching: find.text('main')), findsWidgets);
+    });
+
+    testWidgets('Sync says why it is off when there is no remote', (tester) async {
+      await pump(tester, FakeGitRepo());
+      expect(syncButton(tester).onPressed, isNull);
+      await hover(tester, syncFinder);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text(g('sync_no_remote')), findsWidgets);
+    });
   });
 }

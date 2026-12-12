@@ -58,6 +58,7 @@ class _GitAuthModalState extends State<GitAuthModal> {
   bool _copied = false;
   bool _linkCopied = false;
   bool _opened = false;
+  int _pollFailures = 0;
   int? _remaining;
   int _attempt = 0;
   Timer? _poll;
@@ -93,6 +94,7 @@ class _GitAuthModalState extends State<GitAuthModal> {
     final attempt = ++_attempt;
     _poll?.cancel();
     _tick?.cancel();
+    _pollFailures = 0;
     setState(() {
       _flow = null;
       _status = GitAuthStatus.starting;
@@ -135,7 +137,8 @@ class _GitAuthModalState extends State<GitAuthModal> {
   }
 
   void _schedulePoll(DeviceFlowStart info, int attempt) {
-    _poll = Timer(Duration(seconds: info.interval.toInt()), () => _pollOnce(info, attempt));
+    final seconds = info.interval.toInt();
+    _poll = Timer(Duration(seconds: seconds < 1 ? 1 : seconds), () => _pollOnce(info, attempt));
   }
 
   Future<void> _pollOnce(DeviceFlowStart info, int attempt) async {
@@ -162,10 +165,16 @@ class _GitAuthModalState extends State<GitAuthModal> {
             _message = result.message;
           });
         case dto.DeviceFlowStatus.pending:
+          _pollFailures = 0;
           _schedulePoll(info, attempt);
       }
     } catch (e) {
       if (!mounted || attempt != _attempt) return;
+      // a dropped connection should not end the sign-in on the first miss
+      if (++_pollFailures < 3) {
+        _schedulePoll(info, attempt);
+        return;
+      }
       _tick?.cancel();
       setState(() {
         _status = GitAuthStatus.error;

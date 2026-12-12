@@ -7,6 +7,7 @@ import '../api/projects.dart';
 import '../api/storage.dart';
 import '../design/design.dart';
 import '../logic/format_bytes.dart';
+import '../logic/friendly_error.dart';
 import '../motion/motion.dart';
 import '../src/rust/api/dto.dart';
 import '../src/rust/api/types.dart';
@@ -117,11 +118,20 @@ class StorageView extends ConsumerStatefulWidget {
   ConsumerState<StorageView> createState() => _StorageViewState();
 }
 
+/// Selection after a reload: keeps what the user ticked, drops entries that are gone, and
+/// applies the default only to entries that were not in the previous report.
+Set<String> mergeReclaimSelection(List<ReclaimEntry> entries, Set<String> selected, Set<String> known) => {
+  for (final e in entries)
+    if (selected.contains(e.key) || (!known.contains(e.key) && e.defaultOn)) e.key,
+};
+
 class _StorageViewState extends ConsumerState<StorageView> {
   StorageReport? _report;
   bool _loading = false;
   String? _error;
   Set<String> _selected = {};
+  Set<String> _knownKeys = {};
+  int _loadSeq = 0;
   bool _reclaiming = false;
   final GlobalKey _reclaimKey = GlobalKey(debugLabel: 'storage-reclaim');
 
@@ -148,37 +158,33 @@ class _StorageViewState extends ConsumerState<StorageView> {
   }
 
   Future<void> _load() async {
+    final seq = ++_loadSeq;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final next = await StorageApi.report();
-      if (!mounted) return;
+      if (!mounted || seq != _loadSeq) return;
       _loadedAt = DateTime.now();
+      final entries = reclaimEntries(next);
       setState(() {
         _report = next;
-        _selected = {
-          for (final e in reclaimEntries(next))
-            if (e.defaultOn) e.key,
-        };
+        _selected = mergeReclaimSelection(entries, _selected, _knownKeys);
+        _knownKeys = {for (final e in entries) e.key};
       });
     } catch (e) {
       debugPrint('$e');
-      if (!mounted) return;
+      if (!mounted || seq != _loadSeq) return;
       final message = _message(e);
       setState(() => _error = message);
       if (_report != null) ghToasts.pushToast(GhToastType.error, ghTr('cleanup_load_error', args: {'error': message}));
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && seq == _loadSeq) setState(() => _loading = false);
     }
   }
 
-  String _message(Object e) {
-    final text = '$e';
-    const prefix = 'Exception: ';
-    return text.startsWith(prefix) ? text.substring(prefix.length) : text;
-  }
+  String _message(Object e) => friendlyError(e);
 
   void _toggle(String key, bool on) => setState(() {
     final next = {..._selected};

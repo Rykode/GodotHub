@@ -54,16 +54,15 @@ class CategoriesNotifier extends ApiDataNotifier<List<Category>> {
   }
 
   Future<void> reorder(List<String> orderedIds) async {
-    final rank = {for (var i = 0; i < orderedIds.length; i++) orderedIds[i]: i};
-    setData((prev) {
-      final indexed = [for (var i = 0; i < prev.length; i++) (i, prev[i])];
-      indexed.sort((a, b) {
-        final byRank = (rank[a.$2.id] ?? 0) - (rank[b.$2.id] ?? 0);
-        return byRank != 0 ? byRank : a.$1 - b.$1;
-      });
-      return [for (final entry in indexed) entry.$2];
-    });
-    await CategoriesApi.reorder(orderedIds);
+    final known = {for (final c in state.data) c.id};
+    final full = [
+      ...orderedIds.where(known.contains),
+      for (final c in state.data)
+        if (!orderedIds.contains(c.id)) c.id,
+    ];
+    final rank = {for (var i = 0; i < full.length; i++) full[i]: i};
+    setData((prev) => [...prev]..sort((a, b) => (rank[a.id] ?? full.length) - (rank[b.id] ?? full.length)));
+    await CategoriesApi.reorder(full);
   }
 
   Future<Category> assignFolder(String id, String folder) async {

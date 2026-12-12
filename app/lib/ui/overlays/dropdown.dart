@@ -13,8 +13,6 @@ import '../core/ui_settings.dart';
 import 'menu.dart';
 import 'popup_registry.dart';
 
-const double _submenuFallbackHeight = 260;
-const double _submenuFallbackWidth = 220;
 const Duration ghSubmenuHoverDelay = Duration(milliseconds: 160);
 
 typedef GhDropdownTriggerBuilder = Widget Function(BuildContext context, bool open, VoidCallback toggle);
@@ -73,6 +71,8 @@ class _GhDropdownState extends State<GhDropdown> with WidgetsBindingObserver {
   final Map<String, OverlayPortalController> _submenus = {};
   final List<ScrollPosition> _scrollPositions = [];
   GhPopupHandle? _handle;
+  FocusNode? _returnFocus;
+  double? _maxMenuHeight;
   Timer? _submenuTimer;
   String? _openSubmenu;
   bool _open = false;
@@ -116,6 +116,7 @@ class _GhDropdownState extends State<GhDropdown> with WidgetsBindingObserver {
       return;
     }
     if (next) {
+      _returnFocus = GhInputModality.keyboard.value ? FocusManager.instance.primaryFocus : null;
       setState(() => _open = true);
       _portal.show();
       _handle = GhPopupRegistry.open(
@@ -127,7 +128,7 @@ class _GhDropdownState extends State<GhDropdown> with WidgetsBindingObserver {
       _attachScroll();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _open) {
-          ghFirstFocusableMenuNode(_orderedNodes())?.requestFocus();
+          (ghFirstFocusableMenuNode(_orderedNodes(header: false)) ?? ghFirstFocusableMenuNode(_orderedNodes()))?.requestFocus();
         }
       });
     } else {
@@ -138,6 +139,12 @@ class _GhDropdownState extends State<GhDropdown> with WidgetsBindingObserver {
 
   void _hide() {
     _submenuTimer?.cancel();
+    // Only when the menu itself held focus: a click elsewhere has already moved it.
+    final target = _returnFocus;
+    _returnFocus = null;
+    if (target != null && target.context != null && _nodes.values.any((n) => n.hasFocus)) {
+      target.requestFocus();
+    }
     _handle?.release();
     _handle = null;
     _detachScroll();
@@ -258,7 +265,12 @@ class _GhDropdownState extends State<GhDropdown> with WidgetsBindingObserver {
     item.onSelected?.call();
   }
 
-  Iterable<FocusNode> _orderedNodes() sync* {
+  Iterable<FocusNode> _orderedNodes({bool header = true}) sync* {
+    if (header) {
+      for (final h in widget.header) {
+        yield _node('header\u0000${h.id}');
+      }
+    }
     yield* _contentNode.traversalDescendants.whereType<GhMenuItemFocusNode>();
     for (final item in widget.items) {
       yield _node(item.id);
@@ -278,7 +290,53 @@ class _GhDropdownState extends State<GhDropdown> with WidgetsBindingObserver {
       _closeAll();
       return KeyEventResult.handled;
     }
+    if (event is KeyDownEvent || event is KeyRepeatEvent) {
+      final rtl = Directionality.of(node.context ?? context) == TextDirection.rtl;
+      final open = rtl ? LogicalKeyboardKey.arrowLeft : LogicalKeyboardKey.arrowRight;
+      final close = rtl ? LogicalKeyboardKey.arrowRight : LogicalKeyboardKey.arrowLeft;
+      if (event.logicalKey == open && _openSubmenuFromKey()) {
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == close && _closeSubmenuFromKey()) {
+        return KeyEventResult.handled;
+      }
+    }
     return ghMenuArrowNavigation(event, _orderedNodes());
+  }
+
+  bool _openSubmenuFromKey() {
+    for (final item in widget.items) {
+      if (item.hasChildren && !item.disabled && _node(item.id).hasPrimaryFocus) {
+        _submenuTimer?.cancel();
+        _setSubmenu(item.id);
+        final first = item.children.where((c) => !c.disabled).firstOrNull;
+        if (first != null) {
+          final node = _node('${item.id}\u0000${first.id}');
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && _open && node.context != null) {
+              node.requestFocus();
+            }
+          });
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+
+  bool _closeSubmenuFromKey() {
+    final id = _openSubmenu;
+    if (id == null) {
+      return false;
+    }
+    final item = widget.items.where((i) => i.id == id).firstOrNull;
+    if (item == null || !item.children.any((c) => _node('${item.id}\u0000${c.id}').hasPrimaryFocus)) {
+      return false;
+    }
+    _submenuTimer?.cancel();
+    _node(item.id).requestFocus();
+    _setSubmenu(null);
+    return true;
   }
 
   @override
@@ -299,6 +357,7 @@ class _GhDropdownState extends State<GhDropdown> with WidgetsBindingObserver {
   }
 
   Widget _buildOverlay(BuildContext context, OverlayChildLayoutInfo info) {
+    _maxMenuHeight = info.overlaySize.height - ghMenuViewportPad * 2;
     final anchor = MatrixUtils.transformRect(info.childPaintTransform, Offset.zero & info.childSize);
     return CustomSingleChildLayout(
       delegate: _DropdownLayout(
@@ -345,6 +404,8 @@ class _GhDropdownState extends State<GhDropdown> with WidgetsBindingObserver {
         key: _surfaceKey,
         compact: widget.compact,
         minWidth: widget.menuMinWidth,
+        // A custom content builder lays itself out and may scroll on its own.
+        maxHeight: widget.content == null ? _maxMenuHeight : null,
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
       ),
     );
@@ -364,6 +425,7 @@ class _GhDropdownState extends State<GhDropdown> with WidgetsBindingObserver {
             icon: h.icon,
             iconSize: theme.space(4),
             semanticLabel: h.label,
+            focusNode: _node('header\u0000${h.id}'),
             onPressed: () {
               _closeAll();
               h.onPressed();
@@ -607,10 +669,10 @@ class _SubmenuLayout extends SingleChildLayoutDelegate {
   Offset getPositionForChild(Size size, Size childSize) {
     final spaceRight = size.width - anchor.right - inset;
     final spaceLeft = anchor.left - inset;
-    final onLeft = spaceRight < _submenuFallbackWidth && spaceLeft > spaceRight;
+    final onLeft = spaceRight < childSize.width && spaceLeft > spaceRight;
     onPlaced?.call(onLeft);
     const minTop = ghMenuGap;
-    final maxTop = size.height - _submenuFallbackHeight - ghMenuGap;
+    final maxTop = size.height - childSize.height - ghMenuGap;
     final top = math.min(math.max(anchor.top, minTop), math.max(minTop, maxTop));
     final left = onLeft ? anchor.left - inset - childSize.width : anchor.right + inset;
     return Offset(left, top);

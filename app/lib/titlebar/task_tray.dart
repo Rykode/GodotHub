@@ -395,7 +395,7 @@ class _TaskItem extends ConsumerWidget {
                       error,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: tokens.font(TbFontSize.x2s), color: tokens.danger),
+                      style: TextStyle(fontSize: tokens.font(TbFontSize.x2s), color: tokens.dangerText),
                     ),
                   ),
                 if (fraction != null)
@@ -441,12 +441,12 @@ class _StatusBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = TitleBarTokens.of(context);
     final tr = context.tr.common;
-    final (String label, Color color, FaIconData? icon) = switch (status) {
-      TaskStatus.queued => (tr.queued, tokens.muted, null),
-      TaskStatus.running => (tr.active, tokens.accentBright, GhIcons.refresh),
-      TaskStatus.paused => (tr.paused, tokens.amber, GhIcons.pause),
-      TaskStatus.completed => (tr.done, tokens.mint, GhIcons.circleCheck),
-      TaskStatus.error => (tr.task_error_status, tokens.danger, GhIcons.circleX),
+    final (String label, Color color, Color textColor, FaIconData? icon) = switch (status) {
+      TaskStatus.queued => (tr.queued, tokens.muted, tokens.mutedText(0.7), null),
+      TaskStatus.running => (tr.active, tokens.accentBright, tokens.accentBright, GhIcons.refresh),
+      TaskStatus.paused => (tr.paused, tokens.amber, tokens.amberText, GhIcons.pause),
+      TaskStatus.completed => (tr.done, tokens.mint, tokens.mintText, GhIcons.circleCheck),
+      TaskStatus.error => (tr.task_error_status, tokens.danger, tokens.dangerText, GhIcons.circleX),
     };
     return Container(
       key: ValueKey('task-status-${status.name}'),
@@ -459,13 +459,13 @@ class _StatusBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (icon != null) ...[GhIcon(icon, size: 10, color: color), const SizedBox(width: 4)],
+          if (icon != null) ...[GhIcon(icon, size: 10, color: textColor), const SizedBox(width: 4)],
           Text(
             label,
             style: TextStyle(
               fontSize: tokens.font(TbFontSize.x4s),
               fontWeight: FontWeight.w500,
-              color: status == TaskStatus.queued ? color.withValues(alpha: 0.7) : color,
+              color: textColor,
             ),
           ),
         ],

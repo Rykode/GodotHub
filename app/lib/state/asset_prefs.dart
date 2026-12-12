@@ -16,40 +16,55 @@ class AssetPrefsNotifier extends ApiDataNotifier<AssetPrefs> {
   @override
   Future<AssetPrefs> fetch() => AssetLibraryApi.prefs();
 
-  Future<void> _apply(AssetPrefs optimistic, Future<AssetPrefs> Function() save) async {
-    final previous = state.data;
-    state = state.copyWith(data: optimistic);
+  /// [change] edits the current prefs (used for the optimistic update); [revert] undoes only this
+  /// change if the save fails, so a toggle made while this one was in flight is kept.
+  Future<void> _apply(
+    AssetPrefs Function(AssetPrefs current) change,
+    AssetPrefs Function(AssetPrefs current) revert,
+    Future<AssetPrefs> Function() save,
+  ) async {
+    state = state.copyWith(data: change(state.data));
     try {
       final saved = await save();
       if (ref.mounted) state = state.copyWith(data: saved);
     } catch (_) {
-      if (ref.mounted) state = state.copyWith(data: previous);
+      if (ref.mounted) state = state.copyWith(data: revert(state.data));
       rethrow;
     }
   }
 
   Future<void> setFavorite(AssetLibraryAsset asset, bool favorite) {
-    final prefs = state.data;
-    final favorites = [
-      if (favorite) asset,
-      for (final a in prefs.favorites)
-        if (a.assetId != asset.assetId) a,
-    ];
+    final before = state.data.favorites.where((a) => a.assetId == asset.assetId).firstOrNull;
+    AssetPrefs withFavorite(AssetPrefs prefs, AssetLibraryAsset? entry) => AssetPrefs(
+      schemaVersion: prefs.schemaVersion,
+      favorites: [
+        ?entry,
+        for (final a in prefs.favorites)
+          if (a.assetId != asset.assetId) a,
+      ],
+      hidden: prefs.hidden,
+    );
     return _apply(
-      AssetPrefs(schemaVersion: prefs.schemaVersion, favorites: favorites, hidden: prefs.hidden),
+      (prefs) => withFavorite(prefs, favorite ? asset : null),
+      (prefs) => withFavorite(prefs, before),
       () => AssetLibraryApi.setFavorite(asset, favorite),
     );
   }
 
   Future<void> setHidden(String assetId, String title, bool hidden) {
-    final prefs = state.data;
-    final list = [
-      if (hidden) HiddenAsset(assetId: assetId, title: title),
-      for (final h in prefs.hidden)
-        if (h.assetId != assetId) h,
-    ];
+    final before = state.data.hidden.where((h) => h.assetId == assetId).firstOrNull;
+    AssetPrefs withHidden(AssetPrefs prefs, HiddenAsset? entry) => AssetPrefs(
+      schemaVersion: prefs.schemaVersion,
+      favorites: prefs.favorites,
+      hidden: [
+        ?entry,
+        for (final h in prefs.hidden)
+          if (h.assetId != assetId) h,
+      ],
+    );
     return _apply(
-      AssetPrefs(schemaVersion: prefs.schemaVersion, favorites: prefs.favorites, hidden: list),
+      (prefs) => withHidden(prefs, hidden ? HiddenAsset(assetId: assetId, title: title) : null),
+      (prefs) => withHidden(prefs, before),
       () => AssetLibraryApi.setHidden(assetId, title, hidden),
     );
   }

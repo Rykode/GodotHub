@@ -424,10 +424,10 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
       await tester.pump();
       expect(calls, ['k']);
-      expect(find.text('✓ Ctrl+K'), findsOneWidget);
+      expect(find.text('Ctrl+K'), findsOneWidget);
       expect(find.text(t.settings.press_key), findsNothing);
       await tester.pump(const Duration(milliseconds: 1600));
-      expect(find.text('✓ Ctrl+K'), findsNothing);
+      expect(find.text('Ctrl+K'), findsNothing);
     });
 
     testWidgets('Escape cancels without changing and non-character keys are swallowed', (tester) async {
@@ -453,7 +453,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
       await tester.pump();
       expect(calls, [' ']);
-      expect(find.text('✓ ⌘${t.settings.key_space}'), findsOneWidget);
+      expect(find.text('⌘${t.settings.key_space}'), findsOneWidget);
       await tester.pump(const Duration(seconds: 2));
     });
 
@@ -463,7 +463,7 @@ void main() {
       await tester.tap(find.text(t.settings.reset_to_default));
       await tester.pump();
       expect(resets, 1);
-      expect(find.text('✓ Ctrl+P'), findsOneWidget);
+      expect(find.text('Ctrl+P'), findsOneWidget);
       await tester.pump(const Duration(seconds: 2));
     });
 

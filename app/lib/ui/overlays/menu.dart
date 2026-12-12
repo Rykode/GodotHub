@@ -106,6 +106,10 @@ KeyEventResult ghMenuArrowNavigation(KeyEvent event, Iterable<FocusNode> nodes) 
     _ => length - 1,
   };
   entries[next].requestFocus();
+  final target = entries[next].context;
+  if (target != null && target.mounted) {
+    Scrollable.ensureVisible(target, duration: Duration.zero);
+  }
   return KeyEventResult.handled;
 }
 
@@ -299,14 +303,14 @@ class _GhMenuButtonState extends State<GhMenuButton> {
         Text(
           item.shortcut!,
           maxLines: 1,
-          style: theme.text(size: GhTextSize.x3s, mono: true, color: theme.muted, lineHeight: 1 / 0.75),
+          style: theme.text(size: GhTextSize.x3s, mono: true, color: item.active ? foreground : theme.mutedText(), lineHeight: 1 / 0.75),
         ),
       if (widget.caret)
         GhIconMotionScale(
           states: states,
           child: Transform.flip(
             flipX: Directionality.of(context) == TextDirection.rtl,
-            child: GhIcon(GhIcons.chevronRight, size: theme.space(3), color: theme.muted.withValues(alpha: 0.8)),
+            child: GhIcon(GhIcons.chevronRight, size: theme.space(3), color: item.active ? foreground : theme.mutedText(0.8)),
           ),
         ),
     ];

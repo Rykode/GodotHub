@@ -135,22 +135,40 @@ pub fn read_registry(app: &AppHandle) -> Vec<InstalledGodotVersion> {
 /// False when the registry file exists but cannot be parsed. Writers must stop in that case: the
 /// reader returns an empty list for it, and writing that back would erase every other entry.
 fn registry_readable_at(base: &Path) -> bool {
-    let file = base.join("godot-versions.json");
-    match fs::read_to_string(&file) {
-        Ok(text) => serde_json::from_str::<Vec<InstalledGodotVersion>>(&text).is_ok(),
-        Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+    match load_registry_file(&base.join("godot-versions.json")) {
+        RegistryLoad::Missing | RegistryLoad::Loaded(_) => true,
+        // Neither the file nor its backup parses: leave it for the user rather than erase the entries.
+        RegistryLoad::Unparseable | RegistryLoad::Unreadable => false,
+    }
+}
+
+enum RegistryLoad {
+    Missing,
+    Loaded(Vec<InstalledGodotVersion>),
+    Unparseable,
+    Unreadable,
+}
+
+fn load_registry_file(file: &Path) -> RegistryLoad {
+    match fs::read_to_string(file) {
+        Ok(text) => match serde_json::from_str::<Vec<InstalledGodotVersion>>(&text) {
+            Ok(list) => RegistryLoad::Loaded(list),
+            Err(_) => match persist::read_json_opt::<Vec<InstalledGodotVersion>>(&persist::backup_path(file)) {
+                Some(list) => RegistryLoad::Loaded(list),
+                None => RegistryLoad::Unparseable,
+            },
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => RegistryLoad::Missing,
+        Err(_) => RegistryLoad::Unreadable,
     }
 }
 
 const REGISTRY_UNREADABLE: &str = "The installed versions list (godot-versions.json) could not be read, so it was left unchanged";
 
 pub fn read_registry_at(base: &Path) -> Vec<InstalledGodotVersion> {
-    let file = base.join("godot-versions.json");
-    if !file.exists() {
+    let RegistryLoad::Loaded(list) = load_registry_file(&base.join("godot-versions.json")) else {
         return vec![];
-    }
-    let list: Vec<InstalledGodotVersion> =
-        serde_json::from_str(&fs::read_to_string(&file).unwrap_or_default()).unwrap_or_default();
+    };
     list.into_iter()
         .map(|mut v| {
             v.supports_console = supports_console(Path::new(&v.executable_path));
@@ -174,8 +192,9 @@ pub fn register_version_at(base: &Path, version: InstalledGodotVersion) -> Resul
     {
         return Ok(false);
     }
+    list.retain(|v| !(v.tag == version.tag && v.is_mono == version.is_mono && !Path::new(&v.executable_path).exists()));
     list.push(version);
-    persist::write_json(&base.join("godot-versions.json"), &list).map_err(|e| e.to_string())?;
+    persist::write_json_with_backup(&base.join("godot-versions.json"), &list).map_err(|e| e.to_string())?;
     Ok(true)
 }
 
@@ -242,15 +261,15 @@ pub async fn install_version_headless(
             if !tag_matches(&release.tag_name, requested) {
                 continue;
             }
-            let matches: Vec<&GithubAsset> = release
+            let mut matches: Vec<&GithubAsset> = release
                 .assets
                 .iter()
                 .filter(|asset| platform_asset_matcher(&asset.name))
                 .collect();
+            matches.sort_by_key(|asset| native_asset_rank(&asset.name));
             let pick = matches
                 .iter()
                 .find(|asset| asset.name.to_lowercase().contains("mono") == mono)
-                .or_else(|| matches.first())
                 .copied();
             if let Some(asset) = pick {
                 found = Some((
@@ -273,20 +292,43 @@ pub async fn install_version_headless(
         )
     })?;
 
+    if !is_plain_name(&asset.name) || !is_plain_name(&release_tag) {
+        return Err("The release asset has an invalid name".into());
+    }
     let is_mono = asset.name.to_lowercase().contains("mono");
     let key = if is_mono {
         format!("{release_tag}-mono")
     } else {
         release_tag.clone()
     };
-    if read_registry_at(base).iter().any(|v| v.tag == key) {
+    if read_registry_at(base).iter().any(|v| v.tag == key && Path::new(&v.executable_path).exists()) {
         return Err(format!("Godot {key} is already installed."));
     }
 
     let target_dir = versions_dir.join(&key);
+    if target_dir.exists() && find_executable(&target_dir).is_some() {
+        // Left behind by an install that never got registered.
+        let _ = fs::remove_dir_all(&target_dir);
+    }
     fs::create_dir_all(&target_dir).map_err(|e| e.to_string())?;
     let zip_path = target_dir.join(&asset.name);
 
+    let result = download_and_install(&client, base, &release_tag, &asset, &zip_path, &target_dir, &progress).await;
+    if result.is_err() {
+        let _ = fs::remove_dir_all(&target_dir);
+    }
+    result
+}
+
+async fn download_and_install(
+    client: &reqwest::Client,
+    base: &Path,
+    release_tag: &str,
+    asset: &GithubAsset,
+    zip_path: &Path,
+    target_dir: &Path,
+    progress: &impl Fn(u64, u64),
+) -> Result<InstalledGodotVersion, String> {
     let resp = client
         .get(&asset.browser_download_url)
         .send()
@@ -295,8 +337,9 @@ pub async fn install_version_headless(
     if !resp.status().is_success() {
         return Err(format!("Download failed with status {}", resp.status()));
     }
+    let resolved_url = resp.url().to_string();
     let total = resp.content_length().unwrap_or(asset.size);
-    let mut file = fs::File::create(&zip_path).map_err(|e| e.to_string())?;
+    let mut file = fs::File::create(zip_path).map_err(|e| e.to_string())?;
     let mut downloaded = 0u64;
     let mut stream = resp.bytes_stream();
     while let Some(chunk) = stream.next().await {
@@ -308,7 +351,20 @@ pub async fn install_version_headless(
     file.flush().map_err(|e| e.to_string())?;
     drop(file);
 
-    extract_and_register(base, &release_tag, &asset.name, &zip_path, &target_dir)
+    let job = DownloadJob {
+        tag: release_tag.to_string(),
+        asset_name: asset.name.clone(),
+        download_url: asset.browser_download_url.clone(),
+    };
+    // Same rule as the app: a published checksum must match, an unreachable one is not fatal.
+    if let VerifyOutcome::Mismatch { expected, actual } = verify_download(client, &job, zip_path, &resolved_url).await {
+        return Err(format!(
+            "Checksum verification failed for {}. Expected {expected}, got {actual}.",
+            asset.name
+        ));
+    }
+
+    extract_and_register(base, release_tag, &asset.name, zip_path, target_dir)
 }
 
 fn extract_and_register(
@@ -364,7 +420,7 @@ fn extract_and_register(
 }
 
 pub fn write_registry(app: &AppHandle, list: &Vec<InstalledGodotVersion>) -> Result<(), String> {
-    persist::write_json(&registry_file(app), list).map_err(|e| e.to_string())
+    persist::write_json_with_backup(&registry_file(app), list).map_err(|e| e.to_string())
 }
 
 /// Read-modify-write of the version registry under the registry lock. `change` returns its
@@ -399,6 +455,7 @@ pub fn register_version(app: &AppHandle, version: InstalledGodotVersion) -> Resu
     {
         return Ok(false);
     }
+    list.retain(|v| !(v.tag == version.tag && v.is_mono == version.is_mono && !Path::new(&v.executable_path).exists()));
     list.push(version);
     write_registry(app, &list)?;
     Ok(true)
@@ -463,6 +520,8 @@ fn dedupe_releases(releases: Vec<GodotRelease>) -> Vec<GodotRelease> {
                 .retain(|a| platform_asset_matcher(&a.name) && seen_assets.insert(a.name.clone()));
             #[cfg(target_os = "macos")]
             prefer_macos_assets(&mut r.assets, std::env::consts::ARCH);
+            #[cfg(all(target_os = "windows", target_arch = "aarch64"))]
+            prefer_windows_arm_assets(&mut r.assets);
             r
         })
         .filter(|r| !r.assets.is_empty())
@@ -522,13 +581,34 @@ fn prefer_macos_assets(assets: &mut Vec<GodotReleaseAsset>, arch: &str) {
     });
 }
 
+/// On Windows ARM a native arm64 build replaces the x64 one of the same flavor (standard or mono).
+#[cfg(any(all(target_os = "windows", target_arch = "aarch64"), test))]
+fn prefer_windows_arm_assets(assets: &mut Vec<GodotReleaseAsset>) {
+    let has_native = |mono: bool| assets.iter().any(|a| a.is_mono == mono && a.name.to_ascii_lowercase().contains("windows_arm64"));
+    let (native_standard, native_mono) = (has_native(false), has_native(true));
+    assets.retain(|a| {
+        let native_exists = if a.is_mono { native_mono } else { native_standard };
+        !native_exists || a.name.to_ascii_lowercase().contains("windows_arm64")
+    });
+}
+
+/// 0 for a build made for this machine's architecture, 1 for one that only runs emulated.
+fn native_asset_rank(name: &str) -> u8 {
+    let lower = name.to_ascii_lowercase();
+    if cfg!(all(target_os = "windows", target_arch = "aarch64")) && !lower.contains("windows_arm64") {
+        1
+    } else {
+        0
+    }
+}
+
 fn platform_asset_matcher(name: &str) -> bool {
     let n = name.to_lowercase();
     if !n.ends_with(".zip") || n.contains("console") || n.contains(".debugsymbols.") {
         return false;
     }
     #[cfg(target_os = "windows")]
-    return n.contains("win64");
+    return n.contains("win64") || (cfg!(target_arch = "aarch64") && n.contains("windows_arm64"));
     #[cfg(target_os = "macos")]
     return macos_editor_asset_matches(&n, std::env::consts::ARCH);
     #[cfg(target_os = "linux")]
@@ -777,6 +857,10 @@ fn archive_asset_slugs() -> Vec<(&'static str, &'static str)> {
     let mut slugs = Vec::new();
     #[cfg(target_os = "windows")]
     {
+        if cfg!(target_arch = "aarch64") {
+            slugs.push(("windows_arm64.zip", "windows.arm64"));
+            slugs.push(("mono_windows_arm64.zip", "windows.arm64"));
+        }
         slugs.push(("win64.exe.zip", "windows.64"));
         slugs.push(("mono_win64.zip", "windows.64"));
     }
@@ -911,11 +995,20 @@ fn download_key(tag: &str, asset_name: &str) -> String {
 }
 
 fn release_slot(app: &AppHandle, key: &str, remove_handle: bool) {
+    release_slot_as(app, key, remove_handle, false);
+}
+
+/// `paused` marks the slot Paused in the same critical section that frees it, so a resume cannot
+/// slip in between and leave the active count wrong.
+fn release_slot_as(app: &AppHandle, key: &str, remove_handle: bool, paused: bool) {
     let next = {
         let mut mgr = dm().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if remove_handle {
             mgr.handles.remove(key);
             mgr.state.remove(key);
+        }
+        if paused {
+            mgr.state.insert(key.to_string(), SlotState::Paused);
         }
         mgr.active_count = mgr.active_count.saturating_sub(1);
 
@@ -968,21 +1061,37 @@ pub async fn download_version_for_tag(app: AppHandle, tag: String) -> Result<(),
     download_godot_version(app, base_tag, asset.name, asset.download_url)
 }
 
+/// True for a plain file or folder name: no separators, no `..`, no drive prefix.
+fn is_plain_name(name: &str) -> bool {
+    !name.is_empty()
+        && name != "."
+        && name != ".."
+        && !name.contains(['/', '\\', ':', '\0'])
+}
+
 pub fn download_godot_version(
     app: AppHandle,
     tag: String,
     asset_name: String,
     download_url: String,
 ) -> Result<(), String> {
+    if !is_plain_name(&asset_name) || !is_plain_name(&tag) {
+        return Err("The selected asset has an invalid name".into());
+    }
     if !platform_asset_matcher(&asset_name) {
         return Err("The selected asset is not a Godot editor build for this platform".into());
     }
     let key = download_key(&tag, &asset_name);
     let target_dir = versions_dir(&app).join(&key);
-    if read_registry(&app).iter().any(|version| version.tag == key)
-        || (!target_dir.join(&asset_name).exists() && find_executable(&target_dir).is_some())
-    {
+    if read_registry(&app).iter().any(|version| version.tag == key && Path::new(&version.executable_path).exists()) {
         return Err("Version already installed".into());
+    }
+    // A folder with an executable but no registry entry is left over from a failed registration.
+    // Clear it so the version can be installed again instead of being refused for good.
+    if !active_download_keys().contains(&key) && !target_dir.join(&asset_name).exists() && find_executable(&target_dir).is_some() {
+        if trash::delete(&target_dir).is_err() {
+            fs::remove_dir_all(&target_dir).map_err(|e| format!("Could not clear the leftover install folder: {e}"))?;
+        }
     }
 
     let mut mgr = dm().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -1384,11 +1493,7 @@ async fn run_download(app: AppHandle, key: String) {
             }
             if pause.load(Ordering::SeqCst) {
                 drop(file);
-                {
-                    let mut mgr = dm().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-                    mgr.state.insert(key.clone(), SlotState::Paused);
-                }
-                release_slot(&app, &key, false);
+                release_slot_as(&app, &key, false, true);
                 let _ = app.emit("godot-download-paused", &key);
                 return;
             }
@@ -1439,8 +1544,22 @@ async fn run_download(app: AppHandle, key: String) {
         }
     };
 
+    // The stream can end in the same moment a cancel arrives, so honour it before verifying.
+    if cancel.load(Ordering::SeqCst) {
+        let _ = fs::remove_dir_all(&target_dir);
+        release_slot(&app, &key, true);
+        let _ = app.emit("godot-download-canceled", &key);
+        return;
+    }
+
     let verify_started = Instant::now();
     let outcome = verify_download(&client, &job, &zip_path, &resolved_url).await;
+    if cancel.load(Ordering::SeqCst) {
+        let _ = fs::remove_dir_all(&target_dir);
+        release_slot(&app, &key, true);
+        let _ = app.emit("godot-download-canceled", &key);
+        return;
+    }
     crate::diagnostics::record(
         "download",
         &format!("{key}: checksum step took {} ms", verify_started.elapsed().as_millis()),
@@ -1484,7 +1603,11 @@ async fn run_download(app: AppHandle, key: String) {
             release_slot(&app, &key, true);
             let _ = app.emit("godot-download-complete", &key);
         }
-        Ok(Err(e)) => finish_with_error(&app, &key, e),
+        Ok(Err(e)) => {
+            // A half-installed folder would otherwise block the next attempt.
+            let _ = fs::remove_dir_all(&target_dir);
+            finish_with_error(&app, &key, e)
+        }
         Err(e) => finish_with_error(&app, &key, e.to_string()),
     }
 }
@@ -1584,7 +1707,7 @@ pub fn find_executable(dir: &Path) -> Option<PathBuf> {
         }
 
         #[cfg(target_os = "windows")]
-        if lower.ends_with(".exe") {
+        if lower.ends_with(".exe") && !lower.ends_with("_console.exe") {
             return Some(path);
         }
         #[cfg(target_os = "linux")]
@@ -1640,15 +1763,35 @@ fn migrate_mono_tags_in_place(
 }
 
 pub fn migrate_mono_tags(app: &AppHandle) {
-    let mut projects = crate::projects::read_projects(app);
-    let projects_changed = update_registry(app, |list| {
-        let (registry_changed, projects_changed) = migrate_mono_tags_in_place(list, &mut projects);
-        (projects_changed, registry_changed)
+    let renames = update_registry(app, |list| {
+        let before = list.clone();
+        let mut no_projects = Vec::new();
+        let (registry_changed, _) = migrate_mono_tags_in_place(list, &mut no_projects);
+        let renamed: Vec<String> = before
+            .iter()
+            .zip(list.iter())
+            .filter(|(old, new)| old.tag != new.tag)
+            .map(|(old, _)| old.tag.clone())
+            .collect();
+        ((renamed, list.clone()), registry_changed)
     })
-    .unwrap_or(false);
-    if projects_changed {
-        let _ = crate::projects::write_projects(app, &projects);
-    }
+    .map(|(renamed, after)| (!renamed.is_empty()).then_some((renamed, after)))
+    .unwrap_or(None);
+    let Some((renamed, list)) = renames else {
+        return;
+    };
+    // Applied on the registry file under its lock so a concurrent edit is not overwritten.
+    let _ = crate::projects::update_projects(app, |projects| {
+        for old_tag in &renamed {
+            if list.iter().any(|other| !other.is_mono && other.tag == *old_tag) {
+                continue;
+            }
+            let new_tag = format!("{old_tag}-mono");
+            for p in projects.iter_mut().filter(|p| p.godot_version == *old_tag) {
+                p.godot_version = new_tag.clone();
+            }
+        }
+    });
 }
 
 fn installed_signature() -> &'static Mutex<Option<String>> {
@@ -1881,13 +2024,43 @@ pub async fn delete_godot_version(app: AppHandle, tag: String) -> Result<(), Str
 }
 
 pub(crate) fn delete_godot_version_blocking(app: AppHandle, tag: String) -> Result<(), String> {
-    let removed = update_registry(&app, |list| match list.iter().position(|v| v.tag == tag) {
-        Some(idx) => (Ok(list.remove(idx)), true),
-        None => (Err("Version not found".to_string()), false),
-    })??;
+    let list = read_registry(&app);
+    let removed = list.iter().find(|v| v.tag == tag).cloned().ok_or("Version not found")?;
+    let others: Vec<PathBuf> = list
+        .iter()
+        .filter(|v| v.tag != tag)
+        .map(|v| PathBuf::from(&v.executable_path))
+        .collect();
+
+    // Files go first: if they cannot be removed the entry stays, so the version is not orphaned on disk.
+    remove_install_files(&app, &removed, &others)?;
+
+    update_registry(&app, |list| match list.iter().position(|v| v.tag == tag) {
+        Some(idx) => {
+            list.remove(idx);
+            ((), true)
+        }
+        None => ((), false),
+    })?;
     crate::current_version::clear_if_current(&app, &removed.tag);
     crate::current_version::remove_aliases_for_tag(&app, &removed.tag);
+    Ok(())
+}
 
+/// Moves a path to the trash, falling back to deleting it. Err only when it is still there afterwards.
+fn trash_or_remove(path: &Path) -> Result<(), String> {
+    if !path.exists() {
+        return Ok(());
+    }
+    if let Err(e) = trash::delete_all([path]) {
+        eprintln!("[delete_godot_version] trash failed for {path:?}: {e}, falling back to a direct delete");
+        let result = if path.is_dir() { fs::remove_dir_all(path) } else { fs::remove_file(path) };
+        result.map_err(|e| format!("Could not delete {}: {e}", path.display()))?;
+    }
+    Ok(())
+}
+
+fn remove_install_files(app: &AppHandle, removed: &InstalledGodotVersion, others: &[PathBuf]) -> Result<(), String> {
     if matches!(removed.managed_by.as_deref(), Some(crate::mise::MANAGED_BY) | Some(CUSTOM_BUILD)) {
         return Ok(());
     }
@@ -1895,40 +2068,23 @@ pub(crate) fn delete_godot_version_blocking(app: AppHandle, tag: String) -> Resu
     if let Some(root) = &removed.install_root {
         let root_path = PathBuf::from(root);
         if root_path.is_dir() {
-            if let Err(e) = trash::delete_all([&root_path]) {
-                eprintln!("[delete_godot_version] trash failed for install_root {:?}: {e}, falling back to fs::remove_dir_all", root_path);
-                let _ = fs::remove_dir_all(&root_path);
-            } else {
-                eprintln!(
-                    "[delete_godot_version] trashed install_root {:?}",
-                    root_path
-                );
-            }
-        } else {
-            eprintln!(
-                "[delete_godot_version] install_root {:?} is not a directory, skipping",
-                root_path
-            );
+            return trash_or_remove(&root_path);
         }
+        eprintln!("[delete_godot_version] install_root {root_path:?} is not a directory, skipping");
         return Ok(());
     }
 
-    let managed = versions_dir(&app);
+    let managed = versions_dir(app);
     let exe_path = PathBuf::from(&removed.executable_path);
-    if exe_path.starts_with(&managed) {
-        if let Some(version_folder) = exe_path
-            .strip_prefix(&managed)
-            .ok()
-            .and_then(|p| p.components().next())
-        {
-            let folder = managed.join(version_folder);
-            if let Err(e) = trash::delete_all([&folder]) {
-                eprintln!("[delete_godot_version] trash failed for managed folder {:?}: {e}, falling back to fs::remove_dir_all", folder);
-                let _ = fs::remove_dir_all(&folder);
-            } else {
-                eprintln!("[delete_godot_version] trashed managed folder {:?}", folder);
+    if let Ok(relative) = exe_path.strip_prefix(&managed) {
+        if let Some(first) = relative.components().next() {
+            let folder = managed.join(first);
+            // A scanned version can sit in a folder that holds other registered versions; only
+            // the whole folder is removed when nothing else lives in it.
+            let shared = folder != exe_path && others.iter().any(|other| other.starts_with(&folder));
+            if folder != exe_path && !shared {
+                return trash_or_remove(&folder);
             }
-            return Ok(());
         }
     }
 
@@ -1938,35 +2094,19 @@ pub(crate) fn delete_godot_version_blocking(app: AppHandle, tag: String) -> Resu
             .ancestors()
             .find(|p| p.extension().map(|e| e == "app").unwrap_or(false))
         {
-            if let Err(e) = trash::delete_all([bundle]) {
-                eprintln!("[delete_godot_version] trash failed for macOS bundle {:?}: {e}, falling back to fs::remove_dir_all", bundle);
-                let _ = fs::remove_dir_all(bundle);
-            } else {
-                eprintln!("[delete_godot_version] trashed macOS bundle {:?}", bundle);
-            }
-            return Ok(());
+            return trash_or_remove(bundle);
         }
     }
 
     #[cfg(target_os = "windows")]
     {
         if let Some(stem) = exe_path.file_stem().and_then(|s| s.to_str()) {
-            let console_name = format!("{}_console.exe", stem);
-            let console_path = exe_path.with_file_name(&console_name);
-            if let Err(e) = trash::delete(&console_path) {
-                eprintln!("[delete_godot_version] trash failed for console exe {:?}: {e}, falling back to fs::remove_file", console_path);
-                let _ = fs::remove_file(&console_path);
-            }
+            let console_path = exe_path.with_file_name(format!("{stem}_console.exe"));
+            let _ = trash_or_remove(&console_path);
         }
     }
 
-    if let Err(e) = trash::delete(&exe_path) {
-        eprintln!("[delete_godot_version] trash failed for exe {:?}: {e}, falling back to fs::remove_file", exe_path);
-        let _ = fs::remove_file(&exe_path);
-    } else {
-        eprintln!("[delete_godot_version] trashed exe {:?}", exe_path);
-    }
-    Ok(())
+    trash_or_remove(&exe_path)
 }
 
 #[derive(Clone, Serialize)]
@@ -2030,20 +2170,11 @@ pub async fn get_github_rate_limit(app: AppHandle) -> Result<RateLimitInfo, Stri
     test_github_token(app).await
 }
 
+/// Returns every registered version. An entry whose executable is not visible right now (unplugged
+/// drive, offline share) is kept: deleting it would drop its aliases and force a re-install once the
+/// drive is back. Launching such a version reports that it is unavailable.
 pub fn prune_missing(app: &AppHandle) -> Vec<InstalledGodotVersion> {
-    // `kept` is taken out of the closure so a failed write (a locked file) still returns the
-    // versions that exist, instead of an empty list.
-    let mut kept_out = Vec::new();
-    let _ = update_registry(app, |list| {
-        let (kept, removed): (Vec<InstalledGodotVersion>, Vec<InstalledGodotVersion>) = std::mem::take(list)
-            .into_iter()
-            .partition(|v| Path::new(&v.executable_path).exists());
-        let changed = !removed.is_empty();
-        *list = kept.clone();
-        kept_out = kept;
-        ((), changed)
-    });
-    kept_out
+    read_registry(app)
 }
 
 #[cfg(target_os = "windows")]
@@ -2405,6 +2536,18 @@ mod registry_guard_tests {
         fs::write(base.join("godot-versions.json"), "{ not json").unwrap();
         assert!(register_version_at(&base, version("/a/godot")).is_err());
         assert_eq!(fs::read_to_string(base.join("godot-versions.json")).unwrap(), "{ not json");
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_broken_registry_recovers_from_its_backup() {
+        let base = temp_dir("backup");
+        let good = vec![version("/a/godot")];
+        fs::write(base.join("godot-versions.json.bak"), serde_json::to_string(&good).unwrap()).unwrap();
+        fs::write(base.join("godot-versions.json"), r#"[{"tag": 5}]"#).unwrap();
+        assert_eq!(read_registry_at(&base).len(), 1);
+        assert!(register_version_at(&base, version("/b/godot")).unwrap());
+        assert_eq!(read_registry_at(&base).len(), 2);
         let _ = fs::remove_dir_all(&base);
     }
 

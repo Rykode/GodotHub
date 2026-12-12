@@ -143,25 +143,53 @@ String assembleBugReport(String description, String specs, String errors, [Strin
   ].join('\n');
 }
 
+const bugReportMaxUrlChars = 7000;
+
 String bugReportIssueUrl(String description, String specs, String errors, [String log = '', String steps = '', String expected = '']) {
   final trimmed = log.trim();
-  final issueLog = trimmed.length > bugReportMaxIssueLogChars ? trimmed.substring(trimmed.length - bugReportMaxIssueLogChars) : trimmed;
-  final firstLine = description.trim().split('\n').first;
+  var issueLog = trimmed.length > bugReportMaxIssueLogChars ? trimmed.substring(trimmed.length - bugReportMaxIssueLogChars) : trimmed;
+  var desc = description.trim();
+  var stepsText = steps.trim();
+  var expectedText = expected.trim();
+  var errorText = errors;
+  final firstLine = desc.split('\n').first;
   final title = (firstLine.isNotEmpty ? firstLine : ghTr('report_a_bug'));
-  return Uri.parse(bugReportUrl)
+  String build() => Uri.parse(bugReportUrl)
       .replace(
         queryParameters: {
           'template': 'bug_report.yaml',
           'title': title.length > 72 ? title.substring(0, 72) : title,
-          'description': description.trim(),
-          if (steps.trim().isNotEmpty) 'steps-to-reproduce': steps.trim(),
-          if (expected.trim().isNotEmpty) 'expected-behavior': expected.trim(),
+          'description': desc,
+          if (stepsText.isNotEmpty) 'steps-to-reproduce': stepsText,
+          if (expectedText.isNotEmpty) 'expected-behavior': expectedText,
           'environment': specs,
-          'actual-behavior': errors,
+          'actual-behavior': errorText,
           if (issueLog.isNotEmpty) 'additional-context': '## ${ghTr('bug_report_log')}\n\n${_logBlock(issueLog)}',
         },
       )
       .toString();
+  var url = build();
+  // GitHub rejects very long query strings; cut the bulkiest fields first
+  String cut(String value, int over) => value.substring(0, value.length - (over ~/ 3 + 1).clamp(1, value.length));
+  while (url.length > bugReportMaxUrlChars) {
+    final over = url.length - bugReportMaxUrlChars;
+    if (issueLog.isNotEmpty) {
+      // the log is kept from its newest end
+      issueLog = issueLog.substring((over ~/ 3 + 1).clamp(1, issueLog.length));
+    } else if (errorText.length > 200) {
+      errorText = cut(errorText, over);
+    } else if (expectedText.isNotEmpty) {
+      expectedText = cut(expectedText, over);
+    } else if (stepsText.isNotEmpty) {
+      stepsText = cut(stepsText, over);
+    } else if (desc.isNotEmpty) {
+      desc = cut(desc, over);
+    } else {
+      break;
+    }
+    url = build();
+  }
+  return url;
 }
 
 String bugReportFileName(DateTime now) => 'godothub-bug-report-${_dateStamp(now)}.txt';
@@ -282,7 +310,7 @@ class _BugReportModalState extends ConsumerState<BugReportModal> {
         language: Platform.localeName,
         cpuCores: Platform.numberOfProcessors,
         screen: '${(size.width / ratio).round()}x${(size.height / ratio).round()} @${ratio % 1 == 0 ? ratio.toInt() : ratio}x',
-        userAgent: 'GodotHub/$version Flutter Dart/${Platform.version.split(' ').first}',
+        userAgent: 'GOLEM/$version Flutter Dart/${Platform.version.split(' ').first}',
         errors: BugReportErrorLog.errors,
       );
     });
@@ -316,7 +344,7 @@ class _BugReportModalState extends ConsumerState<BugReportModal> {
     if (report == null) return;
     try {
       final path = await (BugReportModal.debugSaveReport ?? _saveToDownloads)(bugReportFileName(DateTime.now()), report);
-      ghToasts.pushToast(GhToastType.success, path);
+      ghToasts.pushToast(GhToastType.success, ghTr('settings:saved_to_path', args: {'path': path}));
     } catch (e) {
       ghToasts.pushToast(GhToastType.error, '$e');
     }
@@ -333,7 +361,7 @@ class _BugReportModalState extends ConsumerState<BugReportModal> {
     });
   }
 
-  void _openIssue() {
+  Future<void> _openIssue() async {
     final system = _system;
     if (system == null) return;
     if (_description.text.trim().isEmpty) {
@@ -341,9 +369,14 @@ class _BugReportModalState extends ConsumerState<BugReportModal> {
       _descriptionFocus.requestFocus();
       return;
     }
-    OpenerApi.openUrl(bugReportIssueUrl(_description.text, system.specs, system.errors, _sentLog, _steps.text, _expected.text))
-        .catchError((Object e) => ghToasts.pushToast(GhToastType.error, '$e'));
-    widget.onClose();
+    try {
+      await OpenerApi.openUrl(bugReportIssueUrl(_description.text, system.specs, system.errors, _sentLog, _steps.text, _expected.text));
+    } catch (e) {
+      // keep the dialog so the typed report is not lost
+      ghToasts.pushToast(GhToastType.error, '$e');
+      return;
+    }
+    if (mounted) widget.onClose();
   }
 
   Widget _field(
@@ -401,10 +434,10 @@ class _BugReportModalState extends ConsumerState<BugReportModal> {
       maxWidth: GhModalWidth.x2l,
       onClose: widget.onClose,
       footer: ghModalActions(
-        leading: [GhButton(onPressed: widget.onClose, label: ghTr('cancel'), variant: GhButtonVariant.ghost)],
+        trailing: [GhButton(onPressed: widget.onClose, label: ghTr('cancel'), variant: GhButtonVariant.ghost)],
         primary: GhButton(
           key: const ValueKey('bug-report-github'),
-          onPressed: ready ? _openIssue : null,
+          onPressed: ready ? () => _openIssue().ignore() : null,
           icon: GhIcons.github,
           label: ghTr('bug_report_open_github'),
           variant: GhButtonVariant.primary,

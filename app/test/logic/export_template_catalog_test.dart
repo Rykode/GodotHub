@@ -31,7 +31,13 @@ void main() {
     setTemplateFilesInstalled('4.3', null, false);
     options = getCachedTemplateOptions('4.3')!;
     expect([for (final o in options) o.installed], [false, false]);
-    expect([for (final o in options) for (final f in o.files) f.installed], [false, false, false]);
+    expect(
+      [
+        for (final o in options)
+          for (final f in o.files) f.installed,
+      ],
+      [false, false, false],
+    );
     expect(options[0].files[0].sizeBytes, BigInt.one);
   });
 
@@ -61,9 +67,13 @@ void main() {
     expect(identical(a, c), isFalse);
     expect(calls, ['4.3:false', '4.3:true']);
     final options = [templateOption('web', [])];
+    final forced = [templateOption('web', []), templateOption('ios', [])];
+    completers['4.3:true']!.complete(forced);
+    await c;
     completers['4.3:false']!.complete(options);
     expect(await a, same(options));
-    expect(getCachedTemplateOptions('4.3'), same(options));
+    // The older normal fetch does not overwrite the forced refresh.
+    expect(getCachedTemplateOptions('4.3'), same(forced));
     final again = loadTemplateOptions('4.3', fetch: fetch);
     expect(identical(again, a), isFalse);
     expect(calls, ['4.3:false', '4.3:true', '4.3:false']);

@@ -20,6 +20,7 @@ import '../state/settings.dart';
 import '../ui/core/i18n.dart';
 import '../ui/core/interaction.dart';
 import '../ui/feedback/confirm_dialog.dart';
+import '../ui/feedback/confirm_removal.dart';
 import '../ui/feedback/modal_shell.dart';
 import '../ui/feedback/toast.dart';
 import '../ui/overlays/context_menu.dart';
@@ -116,12 +117,13 @@ class _GitSidebarState extends ConsumerState<GitSidebar> {
 
   List<GitChangedFile> get _files => _git.files;
 
-  /// The file shown in the diff pane, resolved from the current list so a committed or discarded file clears it.
+  /// The file shown in the diff pane, resolved from the current list so a committed or discarded file clears it. A rename
+  /// is shown by its new path, which is the one git can diff.
   GitChangedFile? get _diffFile {
     final path = _diffPath;
     if (path == null) return null;
     for (final f in _files) {
-      if (f.path == path) return f;
+      if (f.path == path) return GitChangedFile(path: changeTarget(f), status: f.status);
     }
     return null;
   }
@@ -193,14 +195,13 @@ class _GitSidebarState extends ConsumerState<GitSidebar> {
     }
   }
 
-  /// Clears the draft of [path] once its commit has landed, even if the sidebar moved to another project.
-  void _clearDraft(String path) {
-    if (!mounted) {
-      _commitDrafts.remove(path);
-    } else if (path == _path) {
+  /// Clears the draft of [path] once its commit of [sent] has landed, even if the sidebar moved to another project. Text the
+  /// user typed since (while the pre-commit check ran) is a new message and stays.
+  void _clearDraft(String path, String sent) {
+    if (!mounted || path != _path) {
+      if (_commitDrafts[path]?.trim() == sent) _commitDrafts.remove(path);
+    } else if (_message.text.trim() == sent) {
       _message.clear();
-    } else {
-      _commitDrafts.remove(path);
     }
   }
 
@@ -221,7 +222,7 @@ class _GitSidebarState extends ConsumerState<GitSidebar> {
     ghToasts.pushToast(GhToastType.success, message);
   }
 
-  void _fail(Object error) => ghToasts.pushToast(GhToastType.error, '$error');
+  void _fail(Object error) => ghToasts.pushToast(GhToastType.error, gitShortError(error));
 
   void _notifyDesktop(String message) {
     if (ref.read(settingsProvider).value?.desktopNotificationsEnabled ?? false) {
@@ -240,7 +241,22 @@ class _GitSidebarState extends ConsumerState<GitSidebar> {
 
   Future<void> _fileAction(Future<void> Function() action, String success) => _act(action, gitTr(success));
 
-  Future<void> _discardAll() => gitDiscardAct(_git.discardAll, _git.restoreSnapshot, gitTr('discard_all_ok'));
+  Future<void> _discardAll() async {
+    // The Restore toast outlives this call and must act on the project the discard was made in.
+    final restore = _git.snapshotRestorer;
+    if (!_safeOn) {
+      final ok = await confirmRemoval(
+        context,
+        RemovalConfirm.gitDiscardAll,
+        title: gitTr('discard_all_confirm_title'),
+        description: gitTr('discard_all_confirm_desc'),
+        confirmLabel: gitTr('discard_all'),
+        variant: GhConfirmVariant.danger,
+      );
+      if (!ok || !mounted) return;
+    }
+    await gitDiscardAct(_git.discardAll, restore, gitTr('discard_all_ok'));
+  }
 
   Future<void> _undo(Future<void> Function() action, String success) => _act(action, gitTr(success));
 
@@ -313,7 +329,8 @@ class _GitSidebarState extends ConsumerState<GitSidebar> {
       if (!isBusyError(e)) _fail(e);
       return;
     }
-    _clearDraft(target.path);
+    _clearDraft(target.path, msg);
+    if (mounted && _path == target.path) _query.clear();
     _ok(gitTr('committed_ok'));
   }
 
@@ -353,13 +370,33 @@ class _GitSidebarState extends ConsumerState<GitSidebar> {
 
   void _editIdentity() => showGitIdentityModal(context, controller: _git).ignore();
 
-  Future<void> _commitToPullRequest(String branch) async {
+  /// True when the modal that asked can close: the pull request was opened, or the commit landed and only the publish step
+  /// failed (the error is toasted, and the work is safe on the new branch). A failure before the commit is thrown, so the
+  /// modal shows it and stays open for another try.
+  Future<bool> _commitToPullRequest(String branch) async {
     final msg = _message.text.trim();
-    if (msg.isEmpty || _currentBranchInfo == null || _git.busy != null) return;
+    if (msg.isEmpty || _currentBranchInfo == null || _git.busy != null) return false;
     final target = _commitTarget();
-    if (!await _precommitGate(target)) return;
-    await _git.commitToPullRequest(branch, msg, msg.split('\n').first, onCommitted: () => _clearDraft(target.path));
+    if (!await _precommitGate(target)) return false;
+    var committed = false;
+    try {
+      await _git.commitToPullRequest(
+        branch,
+        msg,
+        msg.split('\n').first,
+        onCommitted: () {
+          committed = true;
+          _clearDraft(target.path, msg);
+        },
+      );
+    } catch (e) {
+      if (isBusyError(e)) return false;
+      if (!committed) throw gitShortError(e);
+      _fail(e);
+      return true;
+    }
     _ok(gitTr('pr_opened_ok', args: {'branch': branch}));
+    return true;
   }
 
   void _openProtectedPrompt() {
@@ -376,8 +413,7 @@ class _GitSidebarState extends ConsumerState<GitSidebar> {
           _commit(force: true);
         },
         onCreatePullRequest: (branch) async {
-          await _commitToPullRequest(branch);
-          close();
+          if (await _commitToPullRequest(branch)) close();
         },
         onClose: close,
       );
@@ -396,7 +432,8 @@ class _GitSidebarState extends ConsumerState<GitSidebar> {
         _diffStaged = staged;
       });
     } else {
-      _openDiff(file.path, () => staged ? GitApi.fileDiffSide(_path, file.path, staged: true) : GitApi.fileDiff(_path, file.path));
+      final target = changeTarget(file);
+      _openDiff(target, () => staged ? GitApi.fileDiffSide(_path, target, staged: true) : GitApi.fileDiff(_path, target));
     }
   }
 
@@ -407,6 +444,8 @@ class _GitSidebarState extends ConsumerState<GitSidebar> {
 
   List<GhMenuItem> _menuItems() {
     void run(Future<void> Function() action) => action();
+    final nothingChanged = _files.isEmpty;
+    final noHistory = _commits.isEmpty;
     return [
       if (_files.any(isStagedChange))
         GhMenuItem(
@@ -419,27 +458,31 @@ class _GitSidebarState extends ConsumerState<GitSidebar> {
         id: 'stage-all',
         label: gitTr('stage_all'),
         icon: GhIcons.plus,
+        disabled: !_files.any(isUnstagedChange),
         onSelected: () => run(() => _fileAction(_git.stageAll, 'stage_all_ok')),
       ),
-      GhMenuItem(id: 'stash', label: gitTr('stash'), icon: GhIcons.download, onSelected: () => run(_stashPush)),
+      GhMenuItem(id: 'stash', label: gitTr('stash'), icon: GhIcons.download, disabled: nothingChanged, onSelected: () => run(_stashPush)),
       GhMenuItem(
         id: 'discard-all',
         label: gitTr('discard_all'),
         icon: GhIcons.trash,
         danger: true,
         dividerAfter: true,
+        disabled: nothingChanged,
         onSelected: () => run(_discardAll),
       ),
       GhMenuItem(
         id: 'undo-commit',
         label: gitTr('undo_last_commit'),
         icon: GhIcons.history,
+        disabled: noHistory,
         onSelected: () => run(() => _undo(_git.undoCommit, 'undo_commit_done')),
       ),
       GhMenuItem(
         id: 'undo-pull',
         label: gitTr('undo_pull'),
         icon: GhIcons.cloudArrowDown,
+        disabled: noHistory || _git.remotes.isEmpty,
         onSelected: () => run(() => _undo(_git.undoPull, 'undo_pull_done')),
       ),
     ];

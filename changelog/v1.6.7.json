@@ -1,0 +1,233 @@
+{
+  "id": "d58a7b66-8cc4-4161-87a4-0478b4b26296",
+  "version": "v1.6.7",
+  "date": "2026-12-12",
+  "notes": [
+    {
+      "category": "fix",
+      "text": "Damaged settings, project, sign-in or time files are now kept aside as a .corrupt copy instead of being overwritten with defaults, and saving keeps working"
+    },
+    {
+      "category": "fix",
+      "text": "Saved GitHub and GitLab sign-ins can no longer be wiped by a failed read"
+    },
+    {
+      "category": "fix",
+      "text": "The CLI install no longer replaces your .zshrc, .bashrc or .profile with only the PATH block when the file cannot be read"
+    },
+    {
+      "category": "fix",
+      "text": "Editing tags or the name in project.godot is now escaped, written safely and keeps your line endings"
+    },
+    {
+      "category": "fix",
+      "text": "Adding, launching, removing or reordering projects at the same time can no longer drop a project, and Godot is always tracked once it starts"
+    },
+    {
+      "category": "fix",
+      "text": "Stopping a project that cannot be closed no longer forgets that it is still running"
+    },
+    {
+      "category": "fix",
+      "text": "Unplugging the drive that holds a Godot version no longer deletes the version or its aliases, and a moved install can be scanned or downloaded again"
+    },
+    {
+      "category": "fix",
+      "text": "Installing an asset no longer overwrites your project's README, license, .gitignore or icon, and an asset installed into a template is no longer removed by the next template sync"
+    },
+    {
+      "category": "fix",
+      "text": "Cloud backup: pushing no longer creates a second backup or overwrites one made on another PC, and restoring no longer loses templates when something fails"
+    },
+    {
+      "category": "fix",
+      "text": "Git: commits with several changed files show the right diff for each file"
+    },
+    {
+      "category": "fix",
+      "text": "Git: resolving conflicts works for projects inside a subfolder of a repository"
+    },
+    {
+      "category": "fix",
+      "text": "Git: Unstage and Split commit work in a repository with no commits yet"
+    },
+    {
+      "category": "fix",
+      "text": "Git: a staged rename now shows as old name -> new name, and unstaging, discarding and splitting handle both paths"
+    },
+    {
+      "category": "fix",
+      "text": "Git: Merge refuses to run while another conflict is unresolved instead of resetting your files, and Undo pull only works right after a pull"
+    },
+    {
+      "category": "fix",
+      "text": "Git: branch and clone names that start with a dash can no longer be treated as git options"
+    },
+    {
+      "category": "fix",
+      "text": "The version scan has a timeout, ignores installers and GOLEM itself, and only adds builds it can identify"
+    },
+    {
+      "category": "fix",
+      "text": "An alias named godothub can no longer replace the command line tool"
+    },
+    {
+      "category": "fix",
+      "text": "Deleting a scanned Godot version no longer moves a whole parent folder to the Trash"
+    },
+    {
+      "category": "fix",
+      "text": "Godot versions managed with mise: pinning a version now works when the file uses a [tools.godot] table"
+    },
+    {
+      "category": "fix",
+      "text": "A project that was moved or renamed is recognised again when you add it back, even if its old parent folder is gone"
+    },
+    {
+      "category": "fix",
+      "text": "Project names with letters like é or Japanese characters keep them in the folder name"
+    },
+    {
+      "category": "fix",
+      "text": "Projects: selecting with Shift no longer errors after filtering, and bulk actions never touch projects hidden by the filter"
+    },
+    {
+      "category": "fix",
+      "text": "Failed pin, remove, delete and launch argument changes now show an error instead of silently reverting"
+    },
+    {
+      "category": "fix",
+      "text": "Todos: New task is disabled while todos are loading or failed to load, so existing todos are not overwritten"
+    },
+    {
+      "category": "fix",
+      "text": "Dialogs can no longer be closed in the middle of saving and then act on a window that is gone (duplicate, save as template, tags, identity, scene merge)"
+    },
+    {
+      "category": "fix",
+      "text": "Bulk tag changes made in quick succession no longer undo each other"
+    },
+    {
+      "category": "fix",
+      "text": "The worktree entry in the branch menu no longer shows a raw label"
+    },
+    {
+      "category": "fix",
+      "text": "Git: the Pushing and Pulling labels were missing and showed their raw names"
+    },
+    {
+      "category": "fix",
+      "text": "Settings: a failed save is kept and retried instead of being lost"
+    },
+    {
+      "category": "fix",
+      "text": "Survey dates given without a time now last until the end of that day"
+    },
+    {
+      "category": "improve",
+      "text": "The window title, tray tooltip and update messages now say GOLEM"
+    },
+    {
+      "category": "improve",
+      "text": "Tooltips follow the tooltip delay in Settings and look the same everywhere"
+    },
+    {
+      "category": "improve",
+      "text": "Toasts are announced by screen readers, stop at four at a time, and pause while the pointer is over them"
+    },
+    {
+      "category": "improve",
+      "text": "Title bar buttons show a keyboard focus ring"
+    },
+    {
+      "category": "improve",
+      "text": "Menus return focus when they close, open submenus with the arrow keys, scroll when they are long, and open from the keyboard with the Menu key or Shift+F10"
+    },
+    {
+      "category": "improve",
+      "text": "At large text sizes the sidebar no longer cuts off its labels, and page titles shrink instead of being cut off"
+    },
+    {
+      "category": "improve",
+      "text": "Projects, Versions, Templates, Vault and Assets now show loading, empty and error states the same way, with readable error text and a clear search button"
+    },
+    {
+      "category": "improve",
+      "text": "A project whose Godot version is not installed now says which version is missing, and offers to install it"
+    },
+    {
+      "category": "improve",
+      "text": "Git: long commits lists show a note about the 100 commit limit, Sync explains why it is off, and menu items that cannot do anything are disabled"
+    },
+    {
+      "category": "improve",
+      "text": "Git: failed operations show the first line of git's message instead of a wall of text, and branch, remote and stash load errors have a Retry button"
+    },
+    {
+      "category": "improve",
+      "text": "Git: branches, stashes and tags refresh when you change branch outside GOLEM"
+    },
+    {
+      "category": "improve",
+      "text": "Git: diffs show tabs at a readable width and long lines scroll sideways"
+    },
+    {
+      "category": "improve",
+      "text": "Git: History actions, Rebase onto and Ignore have visible buttons as well as the right-click menu"
+    },
+    {
+      "category": "improve",
+      "text": "Deleting a branch, dropping a stash and Discard all ask first, and each can be turned off under Settings > Skipped confirmations"
+    },
+    {
+      "category": "improve",
+      "text": "Importing settings or a backup, disconnecting an account and removing a saved token now ask for confirmation"
+    },
+    {
+      "category": "improve",
+      "text": "Importing and exporting settings shows failures as errors"
+    },
+    {
+      "category": "improve",
+      "text": "The command palette sets light or dark mode together with the theme"
+    },
+    {
+      "category": "improve",
+      "text": "Bug report: the issue link is shortened to fit, and the dialog stays open until the browser opens"
+    },
+    {
+      "category": "improve",
+      "text": "Update downloads can no longer be closed halfway through"
+    },
+    {
+      "category": "improve",
+      "text": "Time, size and AM/PM text now follow your language"
+    },
+    {
+      "category": "improve",
+      "text": "The image cache is no longer emptied the moment the window is hidden, only after five minutes, so covers and avatars do not reload when you come back"
+    },
+    {
+      "category": "improve",
+      "text": "If GOLEM fails while starting, it now shows an error window instead of nothing"
+    },
+    {
+      "category": "improve",
+      "text": "The window remembers its size and position as you move it, not only when you close it"
+    },
+    {
+      "category": "improve",
+      "text": "Faster: the console, dashboard and project timers skip work while nothing is visible"
+    },
+    {
+      "category": "add",
+      "text": "Folder names, tags and aliases are checked with clear messages (reserved names, commas in tags, illegal characters)"
+    },
+    {
+      "category": "add",
+      "text": "Offline Godot versions are kept in the list and the launch message tells you to reconnect the drive"
+    }
+  ],
+  "known_issues": [],
+  "created_at": 1797033600
+}

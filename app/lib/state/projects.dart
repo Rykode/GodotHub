@@ -71,6 +71,10 @@ class ProjectsNotifier extends ApiDataNotifier<List<Project>> {
     ref.watch(activeWorkspaceIdProvider);
     ref.listenSignal(projectHealthChangedSignal, (_) => unawaited(refresh()));
     ref.listenAppEvents({AppEventKind.projectScanDone, AppEventKind.godotDownloadComplete}, (_) => unawaited(refresh()));
+    ref.listenAppEvent(AppEventKind.projectScanDone, (_) {
+      ProjectsApi.clearIconCache();
+      ProjectsApi.clearNameCache();
+    });
   }
 
   List<Project> get projects => state.data;

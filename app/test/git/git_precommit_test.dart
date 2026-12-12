@@ -275,22 +275,18 @@ void main() {
       expect(commitCalls(repo), isEmpty);
     });
 
-    testWidgets('Cancel does not let a second check start beside the first one that is still running', (tester) async {
+    testWidgets('Cancel frees Commit at once, without waiting for the cancelled run to end', (tester) async {
       final repo = await pump(tester, repoWith());
       repo.precommitGate = Completer<void>();
       await commit(tester);
       await tester.tap(key('git-precommit-cancel'));
       await base.settle(tester);
-      await tester.tap(key('git-commit-button'), warnIfMissed: false);
-      await base.settle(tester);
-      expect(repo.precommitCalls, hasLength(1), reason: 'Commit is off until the first run has ended');
-      repo.precommitGate!.complete();
-      await base.settle(tester, 4);
+      expect(key('git-precommit-running'), findsNothing);
       repo.precommitGate = null;
       await tester.tap(key('git-commit-button'));
       await base.settle(tester, 6);
       await base.drainToasts(tester);
-      expect(repo.precommitCalls, hasLength(2));
+      expect(repo.precommitCalls, hasLength(2), reason: 'the cancelled run is no longer waited for');
       expect(commitCalls(repo), ['commit:Fix player']);
     });
 

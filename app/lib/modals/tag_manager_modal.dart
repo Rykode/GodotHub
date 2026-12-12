@@ -12,6 +12,7 @@ import '../ui/core/i18n.dart';
 import '../ui/core/tooltip.dart';
 import '../ui/core/interaction.dart';
 import '../ui/feedback/modal_shell.dart';
+import '../ui/reusables/labelled_field.dart';
 import '../ui/reusables/modal_kit.dart';
 import '../ui/shell/smooth_scroll.dart';
 
@@ -36,6 +37,7 @@ class _TagManagerModalState extends State<TagManagerModal> {
   int? _editing;
   bool _saving = false;
   String? _error;
+  String? _fieldError;
 
   @override
   void initState() {
@@ -55,21 +57,32 @@ class _TagManagerModalState extends State<TagManagerModal> {
     super.dispose();
   }
 
-  void _addTag() {
+  String? _validate(String tag, {int? except}) {
+    if (tag.contains(',')) return ghTr('settings:tag_no_comma');
+    final lower = tag.toLowerCase();
+    for (var i = 0; i < _tags.length; i++) {
+      if (i != except && _tags[i].toLowerCase() == lower) return context.tr.common.tag_already_exists;
+    }
+    return null;
+  }
+
+  bool _addTag() {
     final trimmed = _newTag.text.trim();
-    if (trimmed.isEmpty) return;
-    if (_tags.any((t) => t.toLowerCase() == trimmed.toLowerCase())) {
-      setState(() => _error = context.tr.common.tag_already_exists);
-      return;
+    if (trimmed.isEmpty) return true;
+    final problem = _validate(trimmed);
+    if (problem != null) {
+      setState(() => _fieldError = problem);
+      return false;
     }
     setState(() {
       _tags = [..._tags, trimmed];
-      _error = null;
+      _fieldError = null;
     });
     _newTag.clear();
     Timer(const Duration(milliseconds: 10), () {
       if (mounted) _input.requestFocus();
     });
+    return true;
   }
 
   void _removeTag(int index) {
@@ -78,15 +91,22 @@ class _TagManagerModalState extends State<TagManagerModal> {
         for (var i = 0; i < _tags.length; i++)
           if (i != index) _tags[i],
       ];
-      if (_editing == index) {
+      final editing = _editing;
+      if (editing == index) {
         _editing = null;
         _edit.clear();
+        _fieldError = null;
+      } else if (editing != null && editing > index) {
+        _editing = editing - 1;
       }
     });
   }
 
   void _startEdit(int index) {
-    setState(() => _editing = index);
+    setState(() {
+      _editing = index;
+      _fieldError = null;
+    });
     _edit.text = _tags[index];
     Timer(const Duration(milliseconds: 50), () {
       if (mounted) _editNode.requestFocus();
@@ -98,33 +118,39 @@ class _TagManagerModalState extends State<TagManagerModal> {
     if (index == null) return;
     final trimmed = _edit.text.trim();
     if (trimmed.isEmpty) {
-      _removeTag(index);
+      _cancelEdit();
       return;
     }
-    if (_tags.asMap().entries.any((e) => e.key != index && e.value.toLowerCase() == trimmed.toLowerCase())) {
-      setState(() => _error = context.tr.common.tag_already_exists);
+    final problem = _validate(trimmed, except: index);
+    if (problem != null) {
+      setState(() => _fieldError = problem);
       return;
     }
     setState(() {
       _tags = [for (var i = 0; i < _tags.length; i++) i == index ? trimmed : _tags[i]];
       _editing = null;
-      _error = null;
+      _fieldError = null;
     });
     _edit.clear();
   }
 
   void _cancelEdit() => setState(() {
     _editing = null;
+    _fieldError = null;
     _edit.clear();
   });
 
   Future<void> _save() async {
+    if (_saving) return;
+    if (_editing != null) _saveEdit();
+    if (_editing != null || !_addTag()) return;
     setState(() {
       _saving = true;
       _error = null;
     });
     try {
       final updated = await (widget.saveTags ?? ProjectsApi.saveTags)(widget.project.id, widget.project.path, _tags);
+      if (!mounted) return;
       widget.onSaved(updated);
       widget.onClose();
     } catch (e) {
@@ -139,7 +165,7 @@ class _TagManagerModalState extends State<TagManagerModal> {
     if (event.logicalKey == LogicalKeyboardKey.escape) {
       if (_editing != null) {
         _cancelEdit();
-      } else {
+      } else if (!_saving) {
         widget.onClose();
       }
       return KeyEventResult.handled;
@@ -152,17 +178,17 @@ class _TagManagerModalState extends State<TagManagerModal> {
     final theme = GhTheme.of(context);
     final tr = context.tr.common;
     final hasInput = _newTag.text.trim().isNotEmpty;
-    final duplicate = _error == tr.tag_already_exists;
+    final fieldError = _fieldError;
     return GhModalShell(
       icon: GhIcon(GhIcons.tags, size: theme.space(5), color: theme.accentBright),
       title: tr.manage_tags,
       maxWidth: GhModalWidth.lg,
-      onClose: widget.onClose,
+      onClose: _saving ? null : widget.onClose,
       showClose: false,
       onKeyEvent: _onModalKey,
-      error: duplicate ? null : _error,
+      error: _error,
       footer: ghModalActions(
-        trailing: [GhButton(onPressed: widget.onClose, label: tr.cancel)],
+        trailing: [GhButton(onPressed: _saving ? null : widget.onClose, label: tr.cancel)],
         primary: GhBusyButton(
           key: const ValueKey('tag-manager-save'),
           onPressed: _saving ? null : _save,
@@ -199,10 +225,13 @@ class _TagManagerModalState extends State<TagManagerModal> {
                         placeholder: tr.tag_input_placeholder,
                         semanticLabel: ghTr('tag_new_label'),
                         onSubmitted: (_) => _addTag(),
+                        onChanged: (_) {
+                          if (_fieldError != null && _editing == null) setState(() => _fieldError = null);
+                        },
                         mono: true,
                         background: theme.base,
-                        borderColor: duplicate ? theme.danger : theme.outline.withValues(alpha: 0.5),
-                        focusBorderColor: duplicate ? theme.danger : theme.accentDim,
+                        borderColor: fieldError != null ? theme.danger : theme.outline.withValues(alpha: 0.5),
+                        focusBorderColor: fieldError != null ? theme.danger : theme.accentDim,
                         placeholderColor: theme.muted.withValues(alpha: 0.6),
                         borderRadius: BorderRadius.circular(theme.radiusBtn),
                         padding: EdgeInsets.symmetric(horizontal: theme.space(3.5), vertical: theme.space(2.5)),
@@ -217,11 +246,7 @@ class _TagManagerModalState extends State<TagManagerModal> {
                     ),
                   ],
                 ),
-                if (duplicate)
-                  Text(
-                    _error!,
-                    style: theme.text(size: GhTextSize.x2s, color: theme.dangerText),
-                  ),
+                if (fieldError != null) GhFieldMessage(fieldError, error: true),
               ],
             ),
             Column(

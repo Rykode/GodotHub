@@ -56,7 +56,7 @@ class GhLabelledField extends StatelessWidget {
                 TextSpan(
                   text: ' *',
                   semanticsLabel: ', ${ghTr('field_required')}',
-                  style: theme.text(size: GhTextSize.xs, weight: GhWeight.semibold, color: theme.dangerText.withValues(alpha: 0.8)),
+                  style: theme.text(size: GhTextSize.xs, weight: GhWeight.semibold, color: theme.dangerText),
                 ),
               ],
             ),

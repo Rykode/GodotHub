@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/project_todos.dart';
 import '../design/design.dart';
+import '../logic/friendly_error.dart';
 import '../logic/last_opened.dart';
 import '../logic/open_todos.dart';
 import '../src/rust/api/types.dart';
@@ -110,7 +111,11 @@ class TodoBoard extends ChangeNotifier {
   void openLink(ProjectTodo todo) {
     final link = todo.link;
     if (link == null) return;
-    ProjectTodosApi.openLink(projectId, link.path, link.line).catchError((Object error) => ghToasts.pushToast(GhToastType.error, '$error'));
+    ProjectTodosApi.openLink(
+      projectId,
+      link.path,
+      link.line,
+    ).catchError((Object error) => ghToasts.pushToast(GhToastType.error, friendlyError(error)));
   }
 
   Future<void> create(BuildContext context) => showGhModal<void>(
@@ -124,7 +129,12 @@ class TodoBoard extends ChangeNotifier {
       projectId: projectId,
       todo: todo,
       onClose: () => Navigator.of(modal).pop(),
-      onSubmit: (saved) => updateTodo(saved, rememberFailure: false),
+      onSubmit: (saved) => notifier.mutateTodos(
+        (current) => [
+          for (final entry in current) entry.id == saved.id ? mergeEditedTodo(original: todo, edited: saved, live: entry) : entry,
+        ],
+        rememberFailure: false,
+      ),
     ),
   );
 
@@ -132,10 +142,12 @@ class TodoBoard extends ChangeNotifier {
     context,
     (modal) => Consumer(
       builder: (context, ref, _) {
-        final live = ref.watch(projectTodosProvider(projectId)).todos.where((t) => t.id == todo.id).firstOrNull ?? todo;
+        final snapshot = ref.watch(projectTodosProvider(projectId));
+        final live = snapshot.todos.where((t) => t.id == todo.id).firstOrNull ?? todo;
         return ProjectTodoDetailsModal(
           projectId: projectId,
           todo: live,
+          saving: snapshot.saving,
           onOpenLink: openLink,
           onUpdate: (next) => updateTodo(next),
           onClose: () => Navigator.of(modal).pop(),
@@ -179,6 +191,8 @@ class TodoBoard extends ChangeNotifier {
   Future<void> showAll(BuildContext context) =>
       showGhModal<void>(context, (modal) => ProjectTodoListModal(board: this, onClose: () => Navigator.of(modal).pop()));
 }
+
+bool _canCreate(ProjectTodosState state) => state.loaded && !state.loading && state.error == null && !state.saving;
 
 class _AccentAction extends StatelessWidget {
   const _AccentAction({required this.label, required this.onPressed, this.large = false});
@@ -266,6 +280,63 @@ class _QuietAction extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _SaveErrorBanner extends StatelessWidget {
+  const _SaveErrorBanner({required this.saveError, required this.saving, required this.margin, required this.onRetry});
+
+  final String saveError;
+  final bool saving;
+  final EdgeInsets margin;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = GhTheme.of(context);
+    return GhTooltip(
+      message: saveError,
+      child: Semantics(
+        liveRegion: true,
+        child: Container(
+          margin: margin,
+          padding: EdgeInsets.symmetric(horizontal: theme.space(3), vertical: theme.space(2)),
+          decoration: BoxDecoration(
+            color: theme.danger.withValues(alpha: 0.05),
+            borderRadius: BorderRadius.circular(theme.radiusItem),
+            border: Border.all(color: theme.danger.withValues(alpha: 0.3)),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            spacing: theme.space(3),
+            children: [
+              Flexible(
+                child: Text(
+                  tt('save_changes_failed'),
+                  style: theme.text(size: GhTextSize.x2s, color: theme.dangerText),
+                ),
+              ),
+              GhPressable(
+                onPressed: saving ? null : onRetry,
+                borderRadius: BorderRadius.circular(theme.radiusBtn),
+                disabledOpacity: 0.4,
+                disabledCursor: SystemMouseCursors.forbidden,
+                builder: (context, states) => GhAnimatedBox(
+                  color: theme.danger.withValues(alpha: states.active ? 0.1 : 0),
+                  borderRadius: BorderRadius.circular(theme.radiusBtn),
+                  border: Border.all(color: theme.danger.withValues(alpha: 0.3)),
+                  padding: EdgeInsets.symmetric(horizontal: theme.space(2.5), vertical: theme.space(1)),
+                  child: Text(
+                    ghTr('try_again'),
+                    style: theme.text(size: GhTextSize.x2s, color: theme.dangerText),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -412,10 +483,17 @@ class _ProjectTodoListModalState extends ConsumerState<ProjectTodoListModal> {
                       ],
                     ),
                   ),
-                  _AccentAction(label: tt('new_task'), large: true, onPressed: state.saving ? null : () => board.create(context)),
+                  _AccentAction(label: tt('new_task'), large: true, onPressed: _canCreate(state) ? () => board.create(context) : null),
                 ],
               ),
             ),
+            if (state.saveError != null)
+              _SaveErrorBanner(
+                saveError: state.saveError!,
+                saving: state.saving,
+                margin: EdgeInsets.only(bottom: theme.space(3)),
+                onRetry: () => board.notifier.retrySave(),
+              ),
             Expanded(
               child: GhScrollView(
                 padding: EdgeInsetsDirectional.only(end: theme.space(1)),
@@ -469,11 +547,23 @@ class ProjectTodoPanel extends ConsumerStatefulWidget {
 }
 
 class _ProjectTodoPanelState extends ConsumerState<ProjectTodoPanel> {
-  late final TodoBoard _board = TodoBoard(ref, widget.projectId)..addListener(_changed);
+  late TodoBoard _board = TodoBoard(ref, widget.projectId)..addListener(_changed);
   final TextEditingController _quick = TextEditingController();
   bool _scanning = false;
   bool _autoSynced = false;
   bool _reportedLoaded = false;
+
+  @override
+  void didUpdateWidget(ProjectTodoPanel old) {
+    super.didUpdateWidget(old);
+    if (old.projectId == widget.projectId) return;
+    _board
+      ..removeListener(_changed)
+      ..dispose();
+    _board = TodoBoard(ref, widget.projectId)..addListener(_changed);
+    _reportedLoaded = false;
+    _autoSynced = false;
+  }
 
   @override
   void dispose() {
@@ -494,14 +584,14 @@ class _ProjectTodoPanelState extends ConsumerState<ProjectTodoPanel> {
   }
 
   void _onState(ProjectTodosState state) {
-    if (!state.loaded) return;
+    if (!state.loaded && state.error == null) return;
     if (!_reportedLoaded) {
       _reportedLoaded = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) widget.onLoaded();
       });
     }
-    if (state.error != null || _autoSynced) return;
+    if (!state.loaded || state.error != null || _autoSynced) return;
     _autoSynced = true;
     _board.notifier.sync(false).then(_commitToast, onError: (Object _) {});
   }
@@ -521,7 +611,7 @@ class _ProjectTodoPanelState extends ConsumerState<ProjectTodoPanel> {
       );
       _commitToast(result);
     } catch (error) {
-      ghToasts.pushToast(GhToastType.error, '$error');
+      ghToasts.pushToast(GhToastType.error, friendlyError(error));
     } finally {
       if (mounted) setState(() => _scanning = false);
     }
@@ -580,7 +670,7 @@ class _ProjectTodoPanelState extends ConsumerState<ProjectTodoPanel> {
             Text(
               title,
               textAlign: TextAlign.center,
-              style: theme.text(size: GhTextSize.sm, weight: GhWeight.medium, color: danger ? theme.danger : theme.ink),
+              style: theme.text(size: GhTextSize.sm, weight: GhWeight.medium, color: danger ? theme.dangerText : theme.ink),
             ),
           Padding(
             padding: EdgeInsets.only(top: title != null ? theme.space(1) : 0),
@@ -636,7 +726,7 @@ class _ProjectTodoPanelState extends ConsumerState<ProjectTodoPanel> {
         icon: GhIcons.checkCircle,
         title: tt('empty_title'),
         text: tt('empty_description'),
-        action: _AccentAction(label: tt('create_task'), large: true, onPressed: saving ? null : () => board.create(context)),
+        action: _AccentAction(label: tt('create_task'), large: true, onPressed: _canCreate(state) ? () => board.create(context) : null),
       );
     } else {
       body = Column(
@@ -746,7 +836,7 @@ class _ProjectTodoPanelState extends ConsumerState<ProjectTodoPanel> {
                         onPressed: saving || _scanning || !state.loaded || error != null ? null : _scanCode,
                       ),
                     ),
-                    _AccentAction(label: tt('new_task'), onPressed: saving ? null : () => board.create(context)),
+                    _AccentAction(label: tt('new_task'), onPressed: _canCreate(state) ? () => board.create(context) : null),
                     GhPressable(
                       onPressed: widget.onClose,
                       semanticLabel: tt('hide_next_steps'),
@@ -759,49 +849,7 @@ class _ProjectTodoPanelState extends ConsumerState<ProjectTodoPanel> {
             ),
           ),
           if (saveError != null)
-            GhTooltip(
-              message: saveError,
-              child: Semantics(
-                liveRegion: true,
-                child: Container(
-                  margin: gutter,
-                  padding: EdgeInsets.symmetric(horizontal: theme.space(3), vertical: theme.space(2)),
-                  decoration: BoxDecoration(
-                    color: theme.danger.withValues(alpha: 0.05),
-                    borderRadius: BorderRadius.circular(theme.radiusItem),
-                    border: Border.all(color: theme.danger.withValues(alpha: 0.3)),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    spacing: theme.space(3),
-                    children: [
-                      Flexible(
-                        child: Text(
-                          tt('save_changes_failed'),
-                          style: theme.text(size: GhTextSize.x2s, color: theme.dangerText),
-                        ),
-                      ),
-                      GhPressable(
-                        onPressed: saving ? null : () => board.notifier.retrySave(),
-                        borderRadius: BorderRadius.circular(theme.radiusBtn),
-                        disabledOpacity: 0.4,
-                        disabledCursor: SystemMouseCursors.forbidden,
-                        builder: (context, states) => GhAnimatedBox(
-                          color: theme.danger.withValues(alpha: states.active ? 0.1 : 0),
-                          borderRadius: BorderRadius.circular(theme.radiusBtn),
-                          border: Border.all(color: theme.danger.withValues(alpha: 0.3)),
-                          padding: EdgeInsets.symmetric(horizontal: theme.space(2.5), vertical: theme.space(1)),
-                          child: Text(
-                            ghTr('try_again'),
-                            style: theme.text(size: GhTextSize.x2s, color: theme.dangerText),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+            _SaveErrorBanner(saveError: saveError, saving: saving, margin: gutter, onRetry: () => board.notifier.retrySave()),
           if (state.loaded && error == null)
             Padding(
               padding: gutter,

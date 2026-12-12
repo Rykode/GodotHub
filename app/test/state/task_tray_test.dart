@@ -14,7 +14,20 @@ import '../support/fake_rust.dart';
 import '../support/settings_fakes.dart';
 import '../ui/i18n_setup.dart';
 
-AppEvent ev(AppEventKind kind, {Object? json, String? text, List<String>? queue, ScanProgress? scan, DownloadProgress? download, DownloadFailure? failure, ExportTemplatesProgress? templates, ExportTemplatesStage? stage, ExportTemplatesError? templatesError, AssetDownloadProgress? asset, AssetDownloadError? assetError}) {
+AppEvent ev(
+  AppEventKind kind, {
+  Object? json,
+  String? text,
+  List<String>? queue,
+  ScanProgress? scan,
+  DownloadProgress? download,
+  DownloadFailure? failure,
+  ExportTemplatesProgress? templates,
+  ExportTemplatesStage? stage,
+  ExportTemplatesError? templatesError,
+  AssetDownloadProgress? asset,
+  AssetDownloadError? assetError,
+}) {
   return AppEvent(
     kind: kind,
     name: kind.name,
@@ -44,9 +57,7 @@ void main() {
   });
 
   Future<void> start(WidgetTester tester) async {
-    container = ProviderContainer(
-      overrides: [fakeSettings(() => defaultSettings)],
-    );
+    container = ProviderContainer(overrides: [fakeSettings(() => defaultSettings)]);
     addTearDown(container.dispose);
     container.listen(taskTrayProvider, (_, _) {});
     await container.read(settingsProvider.future);
@@ -96,7 +107,10 @@ void main() {
 
       await send(
         tester,
-        ev(AppEventKind.godotDownloadProgress, download: DownloadProgress(tag: '4.3-stable', downloaded: mb(10), total: mb(40))),
+        ev(
+          AppEventKind.godotDownloadProgress,
+          download: DownloadProgress(tag: '4.3-stable', downloaded: mb(10), total: mb(40)),
+        ),
       );
       expect(tasks().first.status, TaskStatus.running);
       expect(tasks().first.description, '10.0 / 40.0 MB (25%)');
@@ -104,7 +118,10 @@ void main() {
 
       await send(
         tester,
-        ev(AppEventKind.godotDownloadProgress, download: DownloadProgress(tag: '4.3-stable', downloaded: mb(1.25), total: BigInt.zero)),
+        ev(
+          AppEventKind.godotDownloadProgress,
+          download: DownloadProgress(tag: '4.3-stable', downloaded: mb(1.25), total: BigInt.zero),
+        ),
       );
       expect(tasks().first.description, '1.3 MB');
       expect(tasks().first.progress, isNull);
@@ -116,7 +133,13 @@ void main() {
       await send(tester, ev(AppEventKind.godotDownloadQueue, queue: ['4.2-stable', '4.3-stable', 'missing']));
       expect(tasks().map((t) => t.id), ['download-4.2-stable', 'download-4.3-stable']);
 
-      await send(tester, ev(AppEventKind.godotDownloadError, failure: const DownloadFailure(tag: '4.2-stable', message: 'bad hash')));
+      await send(
+        tester,
+        ev(
+          AppEventKind.godotDownloadError,
+          failure: const DownloadFailure(tag: '4.2-stable', message: 'bad hash'),
+        ),
+      );
       expect(tasks().first.status, TaskStatus.error);
       expect(tasks().first.errorMessage, 'bad hash');
 
@@ -141,13 +164,31 @@ void main() {
         tester,
         ev(
           AppEventKind.exportTemplatesProgress,
-          templates: ExportTemplatesProgress(tag: '4.3', downloaded: mb(5), total: mb(10), file: 'linux.zip', platforms: const ['Linux', 'Web']),
+          templates: ExportTemplatesProgress(
+            tag: '4.3',
+            downloaded: mb(5),
+            total: mb(10),
+            file: 'linux.zip',
+            platforms: const ['Linux', 'Web'],
+          ),
         ),
       );
       expect(tasks().single.description, 'Linux, Web · linux.zip · 5.0 / 10.0 MB (50%)');
-      await send(tester, ev(AppEventKind.exportTemplatesStage, stage: const ExportTemplatesStage(tag: '4.3', stage: 'verifying')));
+      await send(
+        tester,
+        ev(
+          AppEventKind.exportTemplatesStage,
+          stage: const ExportTemplatesStage(tag: '4.3', stage: 'verifying'),
+        ),
+      );
       expect(tasks().single.description, t.common.export_templates_verifying);
-      await send(tester, ev(AppEventKind.exportTemplatesStage, stage: const ExportTemplatesStage(tag: '4.3', stage: 'extracting')));
+      await send(
+        tester,
+        ev(
+          AppEventKind.exportTemplatesStage,
+          stage: const ExportTemplatesStage(tag: '4.3', stage: 'extracting'),
+        ),
+      );
       expect(tasks().single.description, t.common.export_templates_extracting);
       await send(tester, ev(AppEventKind.exportTemplatesComplete, text: '4.3'));
       expect(tasks().single.status, TaskStatus.completed);
@@ -155,7 +196,13 @@ void main() {
       expect(tasks(), isEmpty);
 
       await send(tester, ev(AppEventKind.exportTemplatesQueued, text: '4.2'));
-      await send(tester, ev(AppEventKind.exportTemplatesError, templatesError: const ExportTemplatesError(tag: '4.2', message: 'nope')));
+      await send(
+        tester,
+        ev(
+          AppEventKind.exportTemplatesError,
+          templatesError: const ExportTemplatesError(tag: '4.2', message: 'nope'),
+        ),
+      );
       expect(tasks().single.errorMessage, 'nope');
       await tester.pump(const Duration(milliseconds: 5999));
       expect(tasks(), hasLength(1));
@@ -175,7 +222,10 @@ void main() {
       expect(tasks().single.label, t.common.downloading_asset.args({'title': 'Dialogic'}));
       await send(
         tester,
-        ev(AppEventKind.assetDownloadProgress, asset: AssetDownloadProgress(assetId: '7', title: 'Dialogic', downloaded: mb(1), total: mb(2))),
+        ev(
+          AppEventKind.assetDownloadProgress,
+          asset: AssetDownloadProgress(assetId: '7', title: 'Dialogic', downloaded: mb(1), total: mb(2)),
+        ),
       );
       expect(tasks().single.description, '1.0 / 2.0 MB (50%)');
       await send(tester, ev(AppEventKind.assetDownloadComplete, asset: queued));
@@ -183,7 +233,13 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
       expect(tasks(), isEmpty);
 
-      await send(tester, ev(AppEventKind.assetDownloadError, assetError: const AssetDownloadError(assetId: '8', title: '', message: 'gone')));
+      await send(
+        tester,
+        ev(
+          AppEventKind.assetDownloadError,
+          assetError: const AssetDownloadError(assetId: '8', title: '', message: 'gone'),
+        ),
+      );
       expect(tasks().single.label, t.common.asset_download_failed);
       expect(tasks().single.status, TaskStatus.error);
       await tester.pump(const Duration(seconds: 6));
@@ -242,7 +298,11 @@ void main() {
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
-          child: const MaterialApp(home: Scaffold(body: Align(alignment: Alignment.topRight, child: TaskTray()))),
+          child: const MaterialApp(
+            home: Scaffold(
+              body: Align(alignment: Alignment.topRight, child: TaskTray()),
+            ),
+          ),
         ),
       );
     }
@@ -271,7 +331,13 @@ void main() {
       tray.registerTask(const TrayTask(id: 'download-4.3', type: TaskType.downloadGodot, label: 'Running', status: TaskStatus.running));
       tray.registerTask(const TrayTask(id: 'download-4.2', type: TaskType.downloadGodot, label: 'Waiting', status: TaskStatus.queued));
       tray.registerTask(
-        const TrayTask(id: 'sync-templates', type: TaskType.syncTemplates, label: 'Synced', status: TaskStatus.completed, description: 'Done'),
+        const TrayTask(
+          id: 'sync-templates',
+          type: TaskType.syncTemplates,
+          label: 'Synced',
+          status: TaskStatus.completed,
+          description: 'Done',
+        ),
       );
       await tester.pump();
       await tester.tap(find.byKey(const ValueKey('task-tray-trigger')));

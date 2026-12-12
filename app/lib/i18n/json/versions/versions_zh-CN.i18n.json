@@ -166,5 +166,7 @@
   "no_available_hint": "请尝试其他发布渠道或构建类型，或清除搜索条件。",
   "view_release_page": "查看发布页面",
   "update_available_tag": "{{tag}} 已发布",
-  "templates_none_hint": "请安装导出模板，以便使用此版本导出项目。"
+  "templates_none_hint": "请安装导出模板，以便使用此版本导出项目。",
+  "label_colon": "{{label}}:",
+  "label_value": "{{label}}: {{value}}"
 }

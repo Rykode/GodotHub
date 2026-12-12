@@ -209,7 +209,8 @@ class _IconCell extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = GhTheme.of(context);
     final radius = BorderRadius.circular(theme.radiusBtn);
-    final label = workspaceIconLabel(iconKey);
+    // A translation can be added per icon as workspace_icon_<key>; the key words are the fallback.
+    final label = ghTrOr(context, 'workspace_icon_$iconKey', workspaceIconLabel(iconKey));
     return GhTooltip(
       message: label,
       child: GhPressable(
@@ -339,7 +340,7 @@ class _ColorDot extends StatelessWidget {
     return GhPressable(
       onPressed: onPressed,
       borderRadius: radius,
-      semanticLabel: color,
+      semanticLabel: ghTrOr(context, 'color_hex_label', 'Color {{hex}}').args({'hex': color.toLowerCase()}),
       checked: active,
       builder: (context, states) {
         final hover = states.active && !active;
@@ -350,7 +351,7 @@ class _ColorDot extends StatelessWidget {
           child: GhAnimatedBox(
             width: size,
             height: size,
-            duration: motion.css(GhDurations.interactive),
+            duration: GhDurations.interactive,
             alignment: Alignment.center,
             color: colorFromHex(color),
             borderRadius: radius,

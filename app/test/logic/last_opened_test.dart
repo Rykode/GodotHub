@@ -4,6 +4,13 @@ import 'package:godothub/logic/last_opened.dart';
 String iso(DateTime local) => local.toUtc().toIso8601String();
 
 void main() {
+  test('rejects days that do not exist in the month', () {
+    expect(parseJsDate('2026-02-30'), isNull);
+    expect(parseJsDate('2026-04-31'), isNull);
+    expect(parseJsDate('2026-02-30T10:00:00Z'), isNull);
+    expect(parseJsDate('2024-02-29'), isNotNull);
+  });
+
   test('format ids and parsing defaults', () {
     expect(LastOpenedTimeFormat.parse('24h'), LastOpenedTimeFormat.h24);
     expect(LastOpenedTimeFormat.parse('12h'), LastOpenedTimeFormat.h12);
@@ -36,15 +43,9 @@ void main() {
     expect(formatLastOpened('', now: now), isNull);
     expect(formatLastOpened('garbage', now: now), isNull);
     expect(formatLastOpened(iso(DateTime(2026, 3, 9, 14, 5)), now: now), '2:05 PM');
-    expect(
-      formatLastOpened(iso(DateTime(2026, 3, 9, 14, 5)), timeFormat: LastOpenedTimeFormat.h24, now: now),
-      '14:05',
-    );
+    expect(formatLastOpened(iso(DateTime(2026, 3, 9, 14, 5)), timeFormat: LastOpenedTimeFormat.h24, now: now), '14:05');
     expect(formatLastOpened(iso(DateTime(2026, 3, 8, 23, 59)), now: now), '08-03-2026');
-    expect(
-      formatLastOpened(iso(DateTime(2025, 12, 31, 1)), dateFormat: LastOpenedDateFormat.yyyyMmDd, now: now),
-      '2025-12-31',
-    );
+    expect(formatLastOpened(iso(DateTime(2025, 12, 31, 1)), dateFormat: LastOpenedDateFormat.yyyyMmDd, now: now), '2025-12-31');
     expect(formatLastOpened(iso(DateTime.now())), isNot(contains('-')));
   });
 

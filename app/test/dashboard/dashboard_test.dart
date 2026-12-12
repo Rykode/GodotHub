@@ -121,13 +121,16 @@ void main() {
         [greetingKey(5), greetingKey(12), greetingKey(17), greetingKey(21), greetingKey(4)],
         ['morning', 'afternoon', 'evening', 'night', 'night'],
       );
-      expect(activityLabel(ActivityRange.daily, '2026-01-05T00', LastOpenedTimeFormat.h12), '12a');
-      expect(activityLabel(ActivityRange.daily, '2026-01-05T13', LastOpenedTimeFormat.h12), '1p');
+      expect(activityLabel(ActivityRange.daily, '2026-01-05T00', LastOpenedTimeFormat.h12), '12AM');
+      expect(activityLabel(ActivityRange.daily, '2026-01-05T13', LastOpenedTimeFormat.h12), '1PM');
       expect(activityLabel(ActivityRange.daily, '2026-01-05T07', LastOpenedTimeFormat.h24), '07');
       expect(activityLabel(ActivityRange.monthly, '2026-01-17', LastOpenedTimeFormat.h12), '17');
       expect(activityLabel(ActivityRange.weekly, '2026-01-05', LastOpenedTimeFormat.h12), 'Mon');
       expect(activityLabel(ActivityRange.yearly, '2026-03', LastOpenedTimeFormat.h12), 'Mar');
       expect(weekdayName(0), 'Monday');
+      expect(clipRunes('ab😀cd', 3), 'ab😀');
+      expect(clipRunes('abc', 5), 'abc');
+      expect(dashboardDisplayName('😀' * 41, null).runes.length, 40);
       expect(weekdayName(6), 'Sunday');
     });
 

@@ -40,8 +40,12 @@ pub(crate) fn copy_dir(src: &Path, dst: &Path, skip_dirs: &[&str]) -> Result<(),
         }
         let src_path = entry.path();
         let dst_path = dst.join(&name);
+        // Linked folders are skipped: following them can loop or pull in files from outside the project.
+        let linked = entry.file_type().map(|t| t.is_symlink()).unwrap_or(false);
         if src_path.is_dir() {
-            copy_dir(&src_path, &dst_path, skip_dirs)?;
+            if !linked {
+                copy_dir(&src_path, &dst_path, skip_dirs)?;
+            }
         } else {
             fs::copy(&src_path, &dst_path).map_err(|e| e.to_string())?;
         }
@@ -51,6 +55,8 @@ pub(crate) fn copy_dir(src: &Path, dst: &Path, skip_dirs: &[&str]) -> Result<(),
 
 // Asset installs merge into existing projects, so preserve the destination's marker
 // and project settings as well as ignoring any identity carried by the download.
+// Repo files the project already has (README, LICENSE, .gitignore, export_presets.cfg...) are kept;
+// everything else, including top-level scripts and the addons/ folders, is overwritten.
 pub(crate) fn merge_asset_into(src: &Path, dst: &Path) -> Result<(), String> {
     prepare_destination(src, dst)?;
     let skip_dirs: &[&str] = &[".godot", ".git", "node_modules"];
@@ -67,13 +73,24 @@ pub(crate) fn merge_asset_into(src: &Path, dst: &Path) -> Result<(), String> {
         }
         let src_path = entry.path();
         let dst_path = dst.join(&name);
+        let linked = entry.file_type().map(|t| t.is_symlink()).unwrap_or(false);
         if src_path.is_dir() {
-            copy_dir(&src_path, &dst_path, skip_dirs)?;
-        } else {
+            if !linked {
+                copy_dir(&src_path, &dst_path, skip_dirs)?;
+            }
+        } else if !(dst_path.exists() && is_project_owned_file(&name_str)) {
             fs::copy(&src_path, &dst_path).map_err(|error| error.to_string())?;
         }
     }
     Ok(())
+}
+
+// Repo files that come along in an asset zip but belong to the user's project, not to the asset.
+fn is_project_owned_file(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    const PREFIXES: &[&str] = &["readme", "license", "licence", "copying", "changelog", "contributing", "code_of_conduct", "security"];
+    const NAMES: &[&str] = &[".gitignore", ".gitattributes", ".gitmodules", ".editorconfig", "icon.svg", "icon.png", "export_presets.cfg"];
+    NAMES.contains(&lower.as_str()) || PREFIXES.iter().any(|p| lower.starts_with(p))
 }
 
 pub(crate) fn mirror_dir(src: &Path, dst: &Path, skip_dirs: &[&str]) -> Result<(), String> {
@@ -130,7 +147,10 @@ pub(crate) fn mirror_dir(src: &Path, dst: &Path, skip_dirs: &[&str]) -> Result<(
 pub(crate) fn remove_dir_force(dir: &Path) -> Result<(), String> {
     #[allow(clippy::permissions_set_readonly_false)]
     fn clear_readonly(path: &Path) {
-        if let Ok(meta) = fs::metadata(path) {
+        if let Ok(meta) = fs::symlink_metadata(path) {
+            if meta.file_type().is_symlink() {
+                return;
+            }
             let mut perms = meta.permissions();
             perms.set_readonly(false);
             let _ = fs::set_permissions(path, perms);
@@ -169,4 +189,33 @@ pub(crate) fn remove_dir_force(dir: &Path) -> Result<(), String> {
     }
 
     walk(dir)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scratch(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("godothub-tfiles-{tag}-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn asset_merge_keeps_existing_top_level_files_but_merges_addons() {
+        let root = scratch("merge");
+        let (src, dst) = (root.join("src"), root.join("dst"));
+        fs::create_dir_all(src.join("addons/x")).unwrap();
+        fs::create_dir_all(dst.join("addons/x")).unwrap();
+        fs::write(src.join("README.md"), "asset").unwrap();
+        fs::write(src.join("LICENSE"), "asset").unwrap();
+        fs::write(src.join("addons/x/plugin.cfg"), "new").unwrap();
+        fs::write(dst.join("README.md"), "mine").unwrap();
+        fs::write(dst.join("addons/x/plugin.cfg"), "old").unwrap();
+        merge_asset_into(&src, &dst).unwrap();
+        assert_eq!(fs::read_to_string(dst.join("README.md")).unwrap(), "mine");
+        assert_eq!(fs::read_to_string(dst.join("LICENSE")).unwrap(), "asset");
+        assert_eq!(fs::read_to_string(dst.join("addons/x/plugin.cfg")).unwrap(), "new");
+        let _ = fs::remove_dir_all(root);
+    }
 }

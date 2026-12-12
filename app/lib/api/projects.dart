@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import '../src/rust/api/console.dart' as console_rust;
 import '../src/rust/api/dto.dart' as dto;
 import '../src/rust/api/native.dart' as native;
@@ -45,7 +47,8 @@ Future<String?> _cachedLookup(
   if (pending != null) return pending;
   final request = fetch()
       .then((data) {
-        cache[path] = data;
+        // a null for a missing folder (unplugged drive) must not stick once it is back
+        if (data != null || Directory(path).existsSync()) cache[path] = data;
         return data;
       })
       .whenComplete(() {

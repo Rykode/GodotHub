@@ -95,9 +95,34 @@ fn set_pending(prepared: Option<updater::PreparedUpdate>) {
     *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = prepared;
 }
 
+/// Versions being downloaded right now. Two downloads of one version would stage into the same folder.
+static DOWNLOADING: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+struct DownloadGuard(String);
+
+impl DownloadGuard {
+    fn acquire(version: &str) -> Option<Self> {
+        let mut active = DOWNLOADING.lock().unwrap_or_else(|e| e.into_inner());
+        if active.iter().any(|v| v == version) {
+            return None;
+        }
+        active.push(version.to_string());
+        Some(Self(version.to_string()))
+    }
+}
+
+impl Drop for DownloadGuard {
+    fn drop(&mut self) {
+        DOWNLOADING.lock().unwrap_or_else(|e| e.into_inner()).retain(|v| v != &self.0);
+    }
+}
+
 pub async fn download_update(update: UpdateInfo, github_token: Option<String>, sink: StreamSink<UpdateProgress>) -> Result<(), CoreError> {
     let update: updater::UpdateInfo = update.into();
     let update_version = update.version.clone();
+    let Some(_guard) = DownloadGuard::acquire(&update_version) else {
+        return Err(CoreError::from(format!("Update {update_version} is already downloading")));
+    };
     set_pending(None);
     let (file, host) = updater::download_source(&update.url);
     log_line(&sink, (0, None), format!("Downloading {file} from {host}"));
@@ -134,14 +159,26 @@ pub async fn download_update(update: UpdateInfo, github_token: Option<String>, s
 }
 
 pub async fn restart_to_update() -> Result<bool, CoreError> {
-    let prepared = PENDING
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .take()
-        .ok_or_else(|| CoreError::from("No update has been downloaded".to_string()))?;
-    tokio::task::spawn_blocking(move || updater::finish(prepared, &mut |_| {}))
+    // The prepared update stays pending until it was applied, so a failed apply can be retried
+    // without downloading again.
+    let (prepared, spare) = {
+        let mut pending = PENDING.lock().unwrap_or_else(|e| e.into_inner());
+        let prepared = pending.take().ok_or_else(|| CoreError::from("No update has been downloaded".to_string()))?;
+        let spare = match &prepared {
+            updater::PreparedUpdate::Ready => updater::PreparedUpdate::Ready,
+            updater::PreparedUpdate::Installer(info, bytes) => updater::PreparedUpdate::Installer(info.clone(), bytes.clone()),
+        };
+        (prepared, spare)
+    };
+    let applied = tokio::task::spawn_blocking(move || updater::finish(prepared, &mut |_| {}))
         .await
         .map_err(|e| e.to_string())
-        .and_then(|result| result)
-        .map_err(|error| CoreError::logged("updater", format!("Applying the update failed: {error}")))
+        .and_then(|result| result);
+    match applied {
+        Ok(restart) => Ok(restart),
+        Err(error) => {
+            set_pending(Some(spare));
+            Err(CoreError::logged("updater", format!("Applying the update failed: {error}")))
+        }
+    }
 }

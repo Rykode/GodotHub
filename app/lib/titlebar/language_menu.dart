@@ -75,7 +75,7 @@ class _LanguageMenuState extends ConsumerState<LanguageMenu> {
             builder: (context, _) {
               final tr = context.tr;
               final current = i18n.language;
-              final rtl = ghTextDirectionOf(current) == TextDirection.rtl;
+              final rtl = ghStringsTextDirection(current) == TextDirection.rtl;
               return SizedBox(
                 width: _menuWidth - 12,
                 child: Column(
@@ -271,8 +271,8 @@ class LanguageStatusBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = TitleBarTokens.of(context);
     final (background, foreground, border) = switch (status) {
-      GhLanguageStatus.complete => (tokens.mint.withValues(alpha: 0.1), tokens.mint, tokens.mint.withValues(alpha: 0.3)),
-      GhLanguageStatus.beta => (tokens.amber.withValues(alpha: 0.1), tokens.amber, tokens.amber.withValues(alpha: 0.3)),
+      GhLanguageStatus.complete => (tokens.mint.withValues(alpha: 0.1), tokens.mintText, tokens.mint.withValues(alpha: 0.3)),
+      GhLanguageStatus.beta => (tokens.amber.withValues(alpha: 0.1), tokens.amberText, tokens.amber.withValues(alpha: 0.3)),
       GhLanguageStatus.incomplete => (Colors.black.withValues(alpha: 0.15), tokens.muted, tokens.line.withValues(alpha: 0.4)),
     };
     return Container(

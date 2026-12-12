@@ -78,6 +78,8 @@ class _ReleaseNotesDraftModalState extends State<ReleaseNotesDraftModal> {
     super.dispose();
   }
 
+  int _request = 0;
+
   void _replaceRows(List<DraftRow> rows) {
     final old = _rows;
     _rows = rows;
@@ -90,6 +92,7 @@ class _ReleaseNotesDraftModalState extends State<ReleaseNotesDraftModal> {
 
   Future<void> _generate() async {
     if (_from.isEmpty || _to.isEmpty) return;
+    final request = ++_request;
     setState(() {
       _loading = true;
       _error = null;
@@ -97,7 +100,7 @@ class _ReleaseNotesDraftModalState extends State<ReleaseNotesDraftModal> {
     });
     try {
       final draft = await ChangelogApi.generateDraft(_from, _to);
-      if (!mounted) return;
+      if (!mounted || request != _request) return;
       setState(() {
         _draft = draft;
         _replaceRows([for (final n in draft.notes) DraftRow(key: 'n-${n.hash}', category: n.category, text: n.text, hash: n.hash)]);
@@ -105,9 +108,9 @@ class _ReleaseNotesDraftModalState extends State<ReleaseNotesDraftModal> {
         if (_version.text.isEmpty) _version.text = draft.nextVersion;
       });
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted && request == _request) setState(() => _error = '$e');
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && request == _request) setState(() => _loading = false);
     }
   }
 

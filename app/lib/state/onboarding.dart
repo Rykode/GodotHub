@@ -118,6 +118,7 @@ class OnboardingState {
     this.categoryDraft = '',
     required this.categoryColor,
     this.categoryBusy = false,
+    this.categoryError,
   });
 
   final AppSettings draft;
@@ -131,6 +132,7 @@ class OnboardingState {
   final String categoryDraft;
   final String categoryColor;
   final bool categoryBusy;
+  final String? categoryError;
 
   List<OnboardingStep> get steps => onboardingSteps(draft, firstRun: firstRun);
 
@@ -170,6 +172,7 @@ class OnboardingState {
     String? categoryDraft,
     String? categoryColor,
     bool? categoryBusy,
+    ValueGetter<String?>? categoryError,
   }) => OnboardingState(
     draft: draft ?? this.draft,
     stepId: stepId ?? this.stepId,
@@ -182,6 +185,7 @@ class OnboardingState {
     categoryDraft: categoryDraft ?? this.categoryDraft,
     categoryColor: categoryColor ?? this.categoryColor,
     categoryBusy: categoryBusy ?? this.categoryBusy,
+    categoryError: categoryError != null ? categoryError() : this.categoryError,
   );
 }
 
@@ -199,9 +203,12 @@ class ThemePreviewNotifier extends Notifier<AppSettings?> {
 final onboardingProvider = NotifierProvider.autoDispose<OnboardingNotifier, OnboardingState>(OnboardingNotifier.new);
 
 class OnboardingNotifier extends Notifier<OnboardingState> {
+  AppSettings _baseline = defaultSettings;
+
   @override
   OnboardingState build() {
     final settings = ref.read(settingsProvider).value ?? defaultSettings;
+    _baseline = settings;
     final workspaces = ref.read(workspacesProvider);
     ref.listen<WorkspacesView>(workspacesProvider, (_, next) {
       state = state.copyWith(activeWorkspaceId: next.activeId, firstRun: next.workspaces.length <= 1);
@@ -303,7 +310,7 @@ class OnboardingNotifier extends Notifier<OnboardingState> {
 
   void goBack() => jumpTo(state.stepIndex - 1);
 
-  void setCategoryDraft(String value) => state = state.copyWith(categoryDraft: value);
+  void setCategoryDraft(String value) => state = state.copyWith(categoryDraft: value, categoryError: () => null);
 
   void setCategoryColor(String value) => state = state.copyWith(categoryColor: value);
 
@@ -318,12 +325,14 @@ class OnboardingNotifier extends Notifier<OnboardingState> {
   }
 
   Future<void> addStarterCategory(String name) async {
-    if (isStarterCategoryAdded(name)) return;
-    state = state.copyWith(categoryBusy: true);
+    if (state.categoryBusy || isStarterCategoryAdded(name)) return;
+    state = state.copyWith(categoryBusy: true, categoryError: () => null);
     try {
       await ref
           .read(categoriesProvider.notifier)
           .create(starterCategoryLabels()[name] ?? name, starterCategoryColors[name] ?? state.categoryColor);
+    } catch (e) {
+      if (ref.mounted) state = state.copyWith(categoryError: () => '$e');
     } finally {
       if (ref.mounted) state = state.copyWith(categoryBusy: false);
     }
@@ -331,11 +340,18 @@ class OnboardingNotifier extends Notifier<OnboardingState> {
 
   Future<void> addCustomCategory() async {
     final name = state.categoryDraft.trim();
-    if (name.isEmpty) return;
-    state = state.copyWith(categoryBusy: true);
+    if (name.isEmpty || state.categoryBusy) return;
+    final lower = name.toLowerCase();
+    if (categories.any((c) => c.name.trim().toLowerCase() == lower)) {
+      state = state.copyWith(categoryError: () => ghTr('category_name_taken'));
+      return;
+    }
+    state = state.copyWith(categoryBusy: true, categoryError: () => null);
     try {
       await ref.read(categoriesProvider.notifier).create(name, state.categoryColor);
       if (ref.mounted) state = state.copyWith(categoryDraft: '', categoryColor: categoryColors.first);
+    } catch (e) {
+      if (ref.mounted) state = state.copyWith(categoryError: () => '$e');
     } finally {
       if (ref.mounted) state = state.copyWith(categoryBusy: false);
     }
@@ -346,12 +362,17 @@ class OnboardingNotifier extends Notifier<OnboardingState> {
     try {
       final settings = ref.read(settingsProvider).value ?? defaultSettings;
       final draft = state.draft;
-      final result = skip ? copySettings(settings, setupComplete: true, language: draft.language) : copySettings(draft, setupComplete: true);
+      // a language picked elsewhere (title bar) while the draft still has the old one wins
+      final language = draft.language != _baseline.language ? draft.language : settings.language;
+      final result = skip
+          ? copySettings(settings, setupComplete: true, language: language)
+          : copySettings(draft, setupComplete: true, language: language);
+      // a failed scan must not leave the user stuck in the wizard
+      Future<void> soft(Future<Object?> scan) => scan.then<void>((_) {}, onError: (Object e) => debugPrint('Onboarding scan failed: $e'));
       await Future.wait([
-        if (result.projectScanDirs.isNotEmpty) SettingsApi.scanForProjects(result.projectScanDirs, result.scanDepth),
-        if (result.versionScanDirs.isNotEmpty) VersionsApi.scan(result.versionScanDirs, result.scanDepth),
-        if (result.templateScanDir != null && isFeatureEnabled(result, GhFeatureId.templates.id))
-          TemplatesApi.syncWithScanDir().then<void>((_) {}, onError: (Object _) {}),
+        if (result.projectScanDirs.isNotEmpty) soft(SettingsApi.scanForProjects(result.projectScanDirs, result.scanDepth)),
+        if (result.versionScanDirs.isNotEmpty) soft(VersionsApi.scan(result.versionScanDirs, result.scanDepth)),
+        if (result.templateScanDir != null && isFeatureEnabled(result, GhFeatureId.templates.id)) soft(TemplatesApi.syncWithScanDir()),
       ]);
       if (!skip) await beforeComplete?.call();
       await ref.read(settingsProvider.notifier).save(result);

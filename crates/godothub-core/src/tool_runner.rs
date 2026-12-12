@@ -141,6 +141,15 @@ fn godot_args(root: &Path, engine: &InstalledGodotVersion, script: &str, extra: 
     args
 }
 
+/// Removes the tool from the running set when dropped, whichever way `start` leaves.
+struct RunningGuard(String);
+
+impl Drop for RunningGuard {
+    fn drop(&mut self) {
+        running().lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&self.0);
+    }
+}
+
 fn start(app: AppHandle, id: String, tool_id: String) -> Result<String, String> {
     let (project, engine) = project_and_engine(&app, &id)?;
     let root = PathBuf::from(&project.path);
@@ -165,6 +174,7 @@ fn start(app: AppHandle, id: String, tool_id: String) -> Result<String, String> 
         }
         active.insert(console_id.clone(), cancel.clone());
     }
+    let running_guard = RunningGuard(console_id.clone());
     let workspace = crate::workspace::active_workspace_dir(&app);
     let spawned = match tool_id.as_str() {
         "gut" | "gdunit" => {
@@ -212,10 +222,7 @@ fn start(app: AppHandle, id: String, tool_id: String) -> Result<String, String> 
     };
     let (mut child, mut console) = match spawned {
         Ok(result) => result,
-        Err(error) => {
-            running().lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&console_id);
-            return Err(error);
-        }
+        Err(error) => return Err(error),
     };
     let label = match tool_id.as_str() {
         "gut" => "GUT tests",
@@ -223,23 +230,22 @@ fn start(app: AppHandle, id: String, tool_id: String) -> Result<String, String> 
         "gdlint" => "gdlint",
         _ => "gdformat check",
     };
-    let finished_id = console_id.clone();
     std::thread::spawn(move || {
+        let _running = running_guard;
         let outcome = crate::export_runner::wait_for_export(&mut child, &cancel, || console.drain());
         let message = if outcome.cancelled {
-            format!("[GodotHub] {label} stopped.")
+            format!("[GOLEM] {label} stopped.")
         } else if let Some(error) = outcome.error {
-            format!("[GodotHub] {label} could not finish: {error}")
+            format!("[GOLEM] {label} could not finish: {error}")
         } else if outcome.code == Some(0) {
-            format!("[GodotHub] {label} passed.")
+            format!("[GOLEM] {label} passed.")
         } else {
             format!(
-                "[GodotHub] {label} failed (exit code {}).",
+                "[GOLEM] {label} failed (exit code {}).",
                 outcome.code.map_or_else(|| "unknown".into(), |c| c.to_string())
             )
         };
         console.finish(&app, outcome.code, &message);
-        running().lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&finished_id);
     });
     Ok(console_id)
 }

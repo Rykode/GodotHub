@@ -8,6 +8,7 @@ import '../api/versions.dart';
 import '../design/design.dart';
 import '../logic/export_template_catalog.dart';
 import '../logic/format_bytes.dart';
+import '../logic/friendly_error.dart';
 import '../modals/download_error_modal.dart';
 import '../modals/version_aliases_modal.dart';
 import '../motion/animated_number.dart';
@@ -45,7 +46,7 @@ import 'version_logic.dart';
 
 String _tv(String key, {num? count, Map<String, Object?> args = const {}}) => ghTr('versions:$key', count: count, args: args);
 
-void _toastError(Object error) => ghToasts.pushToast(GhToastType.error, '$error', ttlMs: 6000);
+void _toastError(Object error) => ghToasts.pushToast(GhToastType.error, friendlyError(error), ttlMs: 6000);
 
 class VersionsView extends ConsumerStatefulWidget {
   const VersionsView({super.key, this.onOpenSettings, this.connected = false, this.prefs});
@@ -117,15 +118,16 @@ class _VersionsViewState extends ConsumerState<VersionsView> {
 
   Future<void> _runTask(String label, String description, Future<void> Function() work) async {
     final tray = ref.read(taskTrayProvider.notifier);
+    final versions = _versions;
     final id = '${label.hashCode}-${DateTime.now().microsecondsSinceEpoch}';
     tray.registerTask(TrayTask(id: id, type: TaskType.importVersions, label: label, description: description, status: TaskStatus.running));
     try {
       await work();
-      await _versions.refreshInstalled();
+      await versions.refreshInstalled();
       tray.updateTask(id, status: TaskStatus.completed);
       tray.scheduleRemoval(id, taskCompletedRemovalDelay);
     } catch (e) {
-      tray.updateTask(id, status: TaskStatus.error, errorMessage: '$e');
+      tray.updateTask(id, status: TaskStatus.error, errorMessage: friendlyError(e));
       tray.scheduleRemoval(id, taskErrorRemovalDelay);
     }
   }
@@ -168,10 +170,11 @@ class _VersionsViewState extends ConsumerState<VersionsView> {
   }
 
   Future<void> _removeTemplates(ExportTemplatesVersionInfo info) async {
+    final versions = _versions;
     try {
       await VersionsApi.deleteExportTemplates(info.folder, info.root);
       setTemplateFilesInstalled(info.tag, null, false);
-      await _versions.refreshExportTemplates();
+      await versions.refreshExportTemplates();
       ghToasts.pushToast(GhToastType.success, _tv('export_templates_removed_toast'));
     } catch (e) {
       _toastError(e);
@@ -187,10 +190,11 @@ class _VersionsViewState extends ConsumerState<VersionsView> {
       confirmLabel: _tv('export_templates_orphan_delete'),
       variant: GhConfirmVariant.danger,
     );
-    if (!ok) return;
+    if (!ok || !mounted) return;
+    final versions = _versions;
     try {
       await VersionsApi.deleteExportTemplates(orphan.folder, orphan.root);
-      await _versions.refreshExportTemplates();
+      await versions.refreshExportTemplates();
       ghToasts.pushToast(GhToastType.success, _tv('export_templates_orphan_deleted'));
     } catch (e) {
       _toastError(e);
@@ -234,7 +238,7 @@ class _VersionsViewState extends ConsumerState<VersionsView> {
           onClose: () => Navigator.of(modal).pop(),
         ),
       ).whenComplete(() {
-        if (ref.read(godotVersionsProvider).downloadError == error) _versions.dismissDownloadError();
+        if (mounted && ref.read(godotVersionsProvider).downloadError == error) _versions.dismissDownloadError();
         _shownError = null;
       });
     });
@@ -367,7 +371,7 @@ class _VersionsViewState extends ConsumerState<VersionsView> {
                     side: GhSide.top,
                     child: _smallButton(
                       theme,
-                      onPressed: () => _versions.syncMise().catchError((Object e) => ghToasts.pushToast(GhToastType.error, '$e')),
+                      onPressed: () => _versions.syncMise().catchError((Object e) => _toastError(e)),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         spacing: theme.space(1.5),
@@ -415,15 +419,15 @@ class _VersionsViewState extends ConsumerState<VersionsView> {
             version: v,
             isCurrent: state.current?.tag == v.tag,
             updateTag: newerStableRelease(v, state.available, state.installed),
-            onOpen: (console) => VersionsApi.open(v.tag, console).catchError((Object e) => ghToasts.pushToast(GhToastType.error, '$e')),
+            onOpen: (console) => VersionsApi.open(v.tag, console).catchError((Object e) => _toastError(e)),
             onRename: (name) => _versions.rename(v.tag, name).catchError((Object e) {
-              ghToasts.pushToast(GhToastType.error, '$e');
+              _toastError(e);
               return v;
             }),
             onSetCurrent: () => _versions.setCurrent(v.tag),
             onClearCurrent: _versions.clearCurrent,
             onManageAliases: () => _openAliases(tag: v.tag),
-            onUninstall: () => _versions.remove(v.tag).catchError((Object e) => ghToasts.pushToast(GhToastType.error, '$e')),
+            onUninstall: () => _versions.remove(v.tag).catchError((Object e) => _toastError(e)),
             templates: templates?.versions.where((info) => info.tag == v.tag).firstOrNull,
             templateDownload: templateDownloads[v.tag],
             onInstallTemplates: (files) => ref
@@ -632,7 +636,7 @@ class _VersionsViewState extends ConsumerState<VersionsView> {
       body = GhStatePanel.error(
         key: const ValueKey('versions-available-error'),
         title: _tv('fetch_error'),
-        message: rateLimited ? _tv('fetch_error_rate_limited') : '${_tv('fetch_error_hint')}\n$error',
+        message: rateLimited ? _tv('fetch_error_rate_limited') : '${_tv('fetch_error_hint')}\n${friendlyError(error)}',
         onRetry: () => _versions.refreshAvailable().ignore(),
         actions: [
           if (rateLimited) ...[

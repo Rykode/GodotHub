@@ -285,14 +285,26 @@
   "split_include": "包含此提交",
   "split_message": "提交信息",
   "split_merge_up": "并入上一个",
-  "split_files": "{{count}} 个文件",
+  "split_files(plural)": {
+    "other": "${count} 个文件"
+  },
   "split_more": "还有 {{count}} 个",
-  "split_confirm": "创建 {{count}} 个提交",
-  "split_done": "已创建 {{count}} 个提交。",
-  "split_left_unstaged": "{{count}} 个部分暂存的文件保持未暂存。它们的更改仍在你的工作区中。",
-  "split_stopped": "在 \"{{message}}\" 处停止：{{error}} 目前已创建 {{count}} 个提交：{{landed}}。其余内容仍在你的工作区中。",
+  "split_confirm(plural)": {
+    "other": "创建 ${count} 个提交"
+  },
+  "split_done(plural)": {
+    "other": "已创建 ${count} 个提交。"
+  },
+  "split_left_unstaged(plural)": {
+    "other": "${count} 个部分暂存的文件保持未暂存。它们的更改仍在你的工作区中。"
+  },
+  "split_stopped(plural)": {
+    "other": "在 \"{{message}}\" 处停止：{{error}} 目前已创建 ${count} 个提交：{{landed}}。其余内容仍在你的工作区中。"
+  },
   "split_stopped_none": "在 \"{{message}}\" 处停止：{{error}} 未创建任何提交，你的更改保持不变。",
-  "split_skipped_empty": "{{count}} 个组没有可提交的实际内容（通常只是换行符差异），已跳过。",
+  "split_skipped_empty(plural)": {
+    "other": "${count} 个组没有可提交的实际内容（通常只是换行符差异），已跳过。"
+  },
   "pr_state_open": "开启",
   "pr_state_draft": "草稿",
   "pr_state_merged": "已合并",
@@ -440,5 +452,28 @@
   "rebase_skipped": "已跳过提交。",
   "precommit_context_changed": "检查运行期间项目或分支发生了变化，因此未提交任何内容。",
   "rebase_stash_conflict": "变基已完成，但恢复贮藏的更改时在 {{count}} 个文件中发生冲突。你的贮藏仍然保留。请修复这些文件中的冲突标记，或再次运行 stash pop。",
-  "asset_too_many_pixels": "{{width}} x {{height}} 像素，{{size}}。太大，无法在此预览。"
+  "asset_too_many_pixels": "{{width}} x {{height}} 像素，{{size}}。太大，无法在此预览。",
+  "pushing": "Pushing…",
+  "pulling": "Pulling…",
+  "no_current_branch": "There is no current branch.",
+  "no_remote_configured": "No git remote is configured for this project",
+  "worktree_open_editor": "Open in Godot",
+  "history_capped": "Showing the latest {{count}} commits",
+  "delete_branch_title": "Delete {{branch}}?",
+  "delete_branch_desc": "The branch is removed from this repository. Commits that exist only on this branch can be lost.",
+  "drop_stash_title": "Drop {{stash}}?",
+  "drop_stash_desc": "The stashed changes are deleted and cannot be brought back.",
+  "discard_all_confirm_title": "Discard all changes?",
+  "discard_all_confirm_desc": "Your uncommitted changes are put in a stash first, so you can bring them back from the Branches tab.",
+  "sync_no_remote": "Add a remote to sync this repository.",
+  "sync_detached": "Sync needs a branch, but HEAD is detached.",
+  "group_action_filtered": "Clear the filter to stage or unstage everything",
+  "commit_nothing": "There are no changes to commit",
+  "merge_resolved_hint": "All conflicts are resolved. Commit to finish the merge.",
+  "markers_left_title": "Conflict markers are still in the file",
+  "markers_left_desc": "{{file}} still has conflict markers (<<<<<<< or >>>>>>>). Mark it as resolved anyway?",
+  "markers_left_confirm": "Mark as resolved",
+  "operation_busy": "Another git operation is still running. Try again in a moment.",
+  "snapshot_rollback_dirty_kept": "The changes that were not committed at the time could not be put back. They are still saved as snapshot {{id}}.",
+  "snapshot_rollback_moved": "The branch has moved since the snapshot, so the restored files show as changes against it. Review them before committing."
 }

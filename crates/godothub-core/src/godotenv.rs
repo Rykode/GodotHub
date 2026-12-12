@@ -336,7 +336,17 @@ pub fn pin_version(project_dir: &str, tag: &str, use_mise: bool) -> Result<(), S
     }
 }
 
+fn has_csproj(root: &Path) -> bool {
+    fs::read_dir(root)
+        .map(|entries| entries.flatten().any(|e| e.path().extension().is_some_and(|ext| ext == "csproj")))
+        .unwrap_or(false)
+}
+
 fn remove_godot_sdk_pin(root: &Path) {
+    // A C# project keeps its SDK pin: it is the project's own build setting, not ours to drop.
+    if has_csproj(root) {
+        return;
+    }
     let path = root.join("global.json");
     let Ok(existing) = fs::read_to_string(&path) else {
         return;
@@ -359,7 +369,7 @@ fn remove_godot_sdk_pin(root: &Path) {
     let Ok(out) = serde_json::to_string_pretty(&json) else {
         return;
     };
-    let _ = fs::write(&path, out + "\n");
+    let _ = crate::persist::write_bytes(&path, (out + "\n").as_bytes());
 }
 
 fn write_godotrc_pin(root: &Path, number: &GodotVersionNumber) -> Result<(), String> {
@@ -382,44 +392,78 @@ fn write_godotrc_pin(root: &Path, number: &GodotVersionNumber) -> Result<(), Str
 fn write_global_json_pin(root: &Path, number: &GodotVersionNumber) -> Result<(), String> {
     let path = root.join("global.json");
     let version = sharp_string(number);
-    let existing = fs::read_to_string(&path).unwrap_or_default();
+    // An unreadable file is an error, never "empty": writing would replace the user's settings.
+    let existing = crate::persist::read_string_strict(&path)
+        .map_err(|e| e.to_string())?
+        .unwrap_or_default();
+    let write = |text: &str| crate::persist::write_bytes(&path, text.as_bytes()).map_err(|e| e.to_string());
 
     if existing.trim().is_empty() {
         let fresh = format!(
             "{{\n  \"msbuild-sdks\": {{\n    \"Godot.NET.Sdk\": \"{}\"\n  }}\n}}\n",
             version
         );
-        return fs::write(&path, fresh).map_err(|e| e.to_string());
+        return write(&fresh);
     }
 
-    if let Ok(mut json) = serde_json::from_str::<serde_json::Value>(&existing) {
-        let obj = json
-            .as_object_mut()
-            .ok_or_else(|| "global.json is not a JSON object".to_string())?;
-        let msbuild = obj
-            .entry("msbuild-sdks")
-            .or_insert_with(|| serde_json::json!({}));
-        let msbuild_obj = msbuild
-            .as_object_mut()
-            .ok_or_else(|| "global.json msbuild-sdks is not an object".to_string())?;
-        msbuild_obj.insert(
-            "Godot.NET.Sdk".to_string(),
-            serde_json::Value::String(version.clone()),
-        );
-        let out = serde_json::to_string_pretty(&json).map_err(|e| e.to_string())?;
-        return fs::write(&path, out + "\n").map_err(|e| e.to_string());
+    let Ok(mut json) = serde_json::from_str::<serde_json::Value>(&existing) else {
+        // Not strict JSON (comments, trailing commas): edit the text and leave the rest as it is.
+        return match edit_global_json_text(&existing, &version) {
+            Some(text) => write(&text),
+            None => Ok(()),
+        };
+    };
+
+    // Edit the text in place so key order and formatting survive; fall back to rewriting the
+    // document only when the text edit does not produce the wanted result.
+    if let Some(text) = edit_global_json_text(&existing, &version) {
+        let ok = serde_json::from_str::<serde_json::Value>(&text)
+            .ok()
+            .and_then(|v| v.pointer("/msbuild-sdks/Godot.NET.Sdk").and_then(|v| v.as_str().map(str::to_string)))
+            .is_some_and(|v| v == version);
+        if ok {
+            return write(&text);
+        }
     }
 
+    let obj = json
+        .as_object_mut()
+        .ok_or_else(|| "global.json is not a JSON object".to_string())?;
+    let msbuild = obj
+        .entry("msbuild-sdks")
+        .or_insert_with(|| serde_json::json!({}));
+    let msbuild_obj = msbuild
+        .as_object_mut()
+        .ok_or_else(|| "global.json msbuild-sdks is not an object".to_string())?;
+    msbuild_obj.insert(
+        "Godot.NET.Sdk".to_string(),
+        serde_json::Value::String(version.clone()),
+    );
+    let out = serde_json::to_string_pretty(&json).map_err(|e| e.to_string())?;
+    write(&(out + "\n"))
+}
+
+/// Sets `Godot.NET.Sdk` by editing lines: replaces its value, or adds it as the first entry of an
+/// existing `msbuild-sdks` object. Returns None when neither shape is found on its own line.
+fn edit_global_json_text(existing: &str, version: &str) -> Option<String> {
+    let eol = if existing.contains("\r\n") { "\r\n" } else { "\n" };
     let mut lines: Vec<String> = existing.lines().map(str::to_string).collect();
-    if let Some(line) = lines.iter_mut().find(|l| l.contains("Godot.NET.Sdk")) {
-        *line = replace_sdk_value(line, &version);
-        return fs::write(&path, lines.join("\n")).map_err(|e| e.to_string());
+    if let Some(line) = lines.iter_mut().find(|l| l.contains("\"Godot.NET.Sdk\"")) {
+        *line = replace_sdk_value(line, version);
+    } else {
+        let idx = lines.iter().position(|l| l.contains("\"msbuild-sdks\"") && l.trim_end().ends_with('{'))?;
+        let next = lines.get(idx + 1)?;
+        let indent: String = next.chars().take_while(|c| c.is_whitespace()).collect();
+        let empty_object = next.trim_start().starts_with('}');
+        let indent = if empty_object { format!("{indent}  ") } else { indent };
+        let comma = if empty_object { "" } else { "," };
+        lines.insert(idx + 1, format!("{indent}\"Godot.NET.Sdk\": \"{version}\"{comma}"));
     }
-    if let Some(idx) = lines.iter().position(|l| l.trim().contains("msbuild-sdks")) {
-        lines.insert(idx + 1, format!("    \"Godot.NET.Sdk\": \"{}\",", version));
-        return fs::write(&path, lines.join("\n")).map_err(|e| e.to_string());
+    let mut out = lines.join(eol);
+    if existing.ends_with('\n') {
+        out.push_str(eol);
     }
-    Ok(())
+    Some(out)
 }
 
 fn replace_sdk_value(line: &str, version: &str) -> String {

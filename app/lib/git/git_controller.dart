@@ -12,10 +12,12 @@ import '../src/rust/api/types.dart';
 import '../state/app_lifecycle.dart';
 import '../state/app_signals.dart';
 import '../state/git_status.dart' show refreshGitStatusSignal;
+import '../ui/core/i18n.dart';
 import 'git_worktree_branches.dart';
 import 'git_worktrees.dart' show currentWorktreeOf;
 
 const gitAutoFetchInterval = Duration(milliseconds: 180000);
+const gitAutoFetchUserWait = Duration(seconds: 10);
 
 /// How often pull request and CI status is refreshed while it is shown. The core never asks a host about one branch
 /// more often either, and with nothing to show the poller slows down to [gitPrMaxInterval].
@@ -44,12 +46,22 @@ class BranchCiStatus {
   bool get isEmpty => pr == null && (checks == null || checks!.state == CheckState.none);
 }
 
+/// File events come in bursts; the branch, stash and tag lists are read once after the last one.
+const gitRefsDebounce = Duration(milliseconds: 300);
+
+/// How many commits the core lists for the History tab.
+const gitHistoryLimit = 100;
+
 /// How long the Undo bar stays up after an action.
 const gitUndoOfferDuration = Duration(seconds: 30);
 
-bool isStagedChange(GitChangedFile f) => f.status.isNotEmpty && f.status[0] != ' ' && f.status[0] != '?';
+/// An unmerged path (`UU`, `AA`, `DD`, `AU`...). It is listed once, under Changes, until it is resolved.
+bool isConflictedStatus(String status) => status.contains('U') || status == 'AA' || status == 'DD';
 
-bool isUnstagedChange(GitChangedFile f) => f.status == '??' || (f.status.length > 1 && f.status[1] != ' ' && f.status[1] != '?');
+bool isStagedChange(GitChangedFile f) => f.status.isNotEmpty && f.status[0] != ' ' && f.status[0] != '?' && !isConflictedStatus(f.status);
+
+bool isUnstagedChange(GitChangedFile f) =>
+    f.status == '??' || isConflictedStatus(f.status) || (f.status.length > 1 && f.status[1] != ' ' && f.status[1] != '?');
 
 /// The newest history entry is not the one the user chose to undo, so nothing was changed.
 class GitUndoStale implements Exception {
@@ -77,7 +89,10 @@ class GitRepoController extends ChangeNotifier {
   GitStatus? _gitStatus;
   StreamSubscription<AppEvent>? _changes;
   Timer? _autoFetch;
+  Future<void>? _autoFetchOp;
+  int _userWaiting = 0;
   Timer? _undoTimer;
+  Timer? _refsTimer;
   bool _autoFetchEnabled = false;
   bool _undoEnabled = false;
   bool _safeDiscardEnabled = false;
@@ -112,14 +127,19 @@ class GitRepoController extends ChangeNotifier {
   bool _changesError = false;
   List<GitRemoteInfo> _remotes = const [];
   bool _remotesLoading = true;
+  bool _remotesError = false;
   List<GitBranchInfo> _branches = const [];
   bool _branchesLoading = true;
+  bool _branchesError = false;
   List<GitLogEntry> _commits = const [];
   bool _commitsLoading = true;
   bool _commitsError = false;
   List<GitStashEntry> _stashes = const [];
+  bool _stashesError = false;
   List<TagInfo> _tags = const [];
   bool _tagsLoading = true;
+  bool _tagsError = false;
+  int _changesSeq = 0;
   GitAheadBehind? _aheadBehind;
   bool _merging = false;
   OperationState _operation = OperationState.idle;
@@ -142,8 +162,14 @@ class GitRepoController extends ChangeNotifier {
   bool get changesError => _changesError;
   List<GitRemoteInfo> get remotes => _remotes;
   bool get remotesLoading => _remotesLoading;
+
+  /// The last read of the remotes, branches, stashes or tags failed (the lists then show what was loaded before, if anything).
+  bool get remotesError => _remotesError;
   List<GitBranchInfo> get branches => _branches;
   bool get branchesLoading => _branchesLoading;
+  bool get branchesError => _branchesError;
+  bool get stashesError => _stashesError;
+  bool get tagsError => _tagsError;
   List<GitLogEntry> get commits => _commits;
   bool get commitsLoading => _commitsLoading;
   bool get commitsError => _commitsError;
@@ -264,7 +290,9 @@ class GitRepoController extends ChangeNotifier {
     } else {
       _changesError = true;
     }
+    _remotesError = results[1] is! List<GitRemoteInfo>;
     if (results[1] case final List<GitRemoteInfo> v) _remotes = v;
+    _branchesError = results[2] is! List<GitBranchInfo>;
     if (results[2] case final List<GitBranchInfo> v) _branches = v;
     if (results[3] case final List<GitLogEntry> v) {
       _commits = v;
@@ -272,10 +300,12 @@ class GitRepoController extends ChangeNotifier {
     } else {
       _commitsError = true;
     }
+    _stashesError = results[4] is! List<GitStashEntry>;
     if (results[4] case final List<GitStashEntry> v) _stashes = v;
     if (results[5] case final GitAheadBehind v) _aheadBehind = v;
     if (results[6] case final OperationState v) _setOperation(v);
     if (results[7] case final List<String> v) _conflicts = v;
+    _tagsError = results[8] is! List<TagInfo>;
     if (results[8] case final List<TagInfo> v) _tags = v;
     if (results[9] case final List<RefLabel> v) _setRefs(v);
     if (_operation == OperationState.rebasing) {
@@ -310,6 +340,7 @@ class GitRepoController extends ChangeNotifier {
     _generation++;
     _autoFetch?.cancel();
     _autoFetch = null;
+    _refsTimer?.cancel();
     _stopPrPoll();
     _prStatus.clear();
     _worktreesRun++;
@@ -324,6 +355,8 @@ class GitRepoController extends ChangeNotifier {
     _stashes = const [];
     _tags = const [];
     _tagsLoading = true;
+    _remotesError = _branchesError = _stashesError = _tagsError = false;
+    _changesSeq++;
     _aheadBehind = null;
     _merging = false;
     _operation = OperationState.idle;
@@ -346,6 +379,7 @@ class GitRepoController extends ChangeNotifier {
     _generation++;
     _changes?.cancel();
     _autoFetch?.cancel();
+    _refsTimer?.cancel();
     _prTimer?.cancel();
     _undoTimer?.cancel();
     Future.sync(GitApi.stopFsWatcher).catchError((Object _) {});
@@ -353,12 +387,24 @@ class GitRepoController extends ChangeNotifier {
   }
 
   /// Runs one user operation. Only one runs at a time; a second call fails with `StateError('busy')`.
-  Future<T> run<T>(String key, Future<T> Function() action) async {
+  /// A running background auto-fetch is not a reason to refuse: the call waits for it (up to [gitAutoFetchUserWait]).
+  Future<T> run<T>(String key, Future<T> Function() action, {bool keepUndo = false}) async {
+    final fetching = _autoFetchOp;
+    if (_busy == 'auto-fetch' && key != 'auto-fetch' && fetching != null) {
+      _userWaiting++;
+      try {
+        await fetching.timeout(gitAutoFetchUserWait);
+      } on TimeoutException {
+        // Fetch is stuck; fall through so the call is refused as busy.
+      } finally {
+        _userWaiting--;
+      }
+    }
     if (_busy != null) throw StateError('busy');
     final token = Object();
     _busyToken = token;
     _busy = key;
-    _dropUndoOffer(notify: false);
+    if (!keepUndo) _dropUndoOffer(notify: false);
     _notify();
     try {
       return await action();
@@ -387,6 +433,14 @@ class GitRepoController extends ChangeNotifier {
     _refreshLog(path, generation);
     _refreshAheadBehind(path, generation, emitOnChange: true);
     _refreshMergeState(path, generation);
+    // An external checkout, branch, stash or tag moves HEAD or the refs without touching the files.
+    _refsTimer?.cancel();
+    _refsTimer = Timer(gitRefsDebounce, () {
+      if (!_live(generation)) return;
+      _refreshBranches(path, generation).catchError((Object _) {});
+      _refreshStashes(path, generation);
+      _refreshTags(path, generation);
+    });
   }
 
   Future<void> refreshAll() async {
@@ -421,16 +475,39 @@ class GitRepoController extends ChangeNotifier {
     }
   }
 
+  Future<List<GitWorktree>>? _listing;
+  String? _listingPath;
+
+  /// The repository's worktrees. Asks made while one lookup is running share it, so the Branches tab and the badges do not
+  /// each run `git worktree list` for the same change.
+  /// [fresh] starts a new lookup even when one is running, for a caller that just changed the worktrees.
+  Future<List<GitWorktree>> listWorktrees({bool fresh = false}) {
+    final path = this.path;
+    final running = _listing;
+    if (!fresh && running != null && _listingPath == path) return running;
+    final list = GitApi.worktreeList(path);
+    _listing = list;
+    _listingPath = path;
+    list.then<void>(
+      (_) {
+        if (identical(_listing, list)) _listing = null;
+      },
+      onError: (Object _) {
+        if (identical(_listing, list)) _listing = null;
+      },
+    );
+    return list;
+  }
+
   /// Reloads the repository's worktrees and which of their folders are gone. Does nothing with the feature off.
-  Future<void> refreshWorktrees() async {
+  Future<void> refreshWorktrees({bool fresh = false}) async {
     if (!_worktreesEnabled || _disposed) return;
     final run = ++_worktreesRun;
     final generation = _generation;
-    final path = this.path;
     List<GitWorktree> list;
     final missing = <String>{};
     try {
-      list = await GitApi.worktreeList(path);
+      list = await listWorktrees(fresh: fresh);
       for (final wt in list) {
         if (!await worktreeFolderExists(wt.path)) missing.add(normalizeWorktreePath(wt.path));
       }
@@ -460,8 +537,15 @@ class GitRepoController extends ChangeNotifier {
       if (!_live(generation)) return;
       _tags = value;
       _tagsLoading = false;
+      _tagsError = false;
       _notify();
-    } catch (_) {}
+    } catch (_) {
+      if (_live(generation)) {
+        _tagsError = true;
+        _tagsLoading = false;
+        _notify();
+      }
+    }
     await _refreshRefs(path, generation);
   }
 
@@ -471,11 +555,40 @@ class GitRepoController extends ChangeNotifier {
       final value = await GitApi.listRemotes(path);
       if (!_live(generation)) return;
       _remotes = value;
+      _remotesError = false;
+      _remotesLoading = false;
       _notify();
       _syncProtection();
       _syncAutoFetch();
       _syncPrPoll();
-    } catch (_) {}
+    } catch (_) {
+      if (_live(generation)) {
+        _remotesError = true;
+        _remotesLoading = false;
+        _notify();
+      }
+    }
+  }
+
+  /// Reads the remotes, branches, stashes and tags again after a failed first load (the Retry of their error panels).
+  Future<void> retryRefs() async {
+    final generation = _generation;
+    final path = this.path;
+    _branchesLoading = true;
+    _tagsLoading = true;
+    _remotesLoading = true;
+    _notify();
+    await Future.wait([
+      _refreshRemotes(path, generation),
+      _refreshBranches(path, generation).catchError((Object _) {}),
+      _refreshStashes(path, generation),
+      _refreshTags(path, generation),
+    ]);
+    if (!_live(generation)) return;
+    _branchesLoading = false;
+    _tagsLoading = false;
+    _remotesLoading = false;
+    _notify();
   }
 
   Future<void> retryChanges() async {
@@ -507,14 +620,16 @@ class GitRepoController extends ChangeNotifier {
 
   Future<void> _refreshChanges(String path, int generation) async {
     if (!_live(generation)) return;
+    final seq = ++_changesSeq;
     try {
       final value = await GitApi.changedFiles(path);
-      if (!_live(generation)) return;
+      // A later read was started while this one ran: its answer is the newer one.
+      if (!_live(generation) || seq != _changesSeq) return;
       _files = value;
       _filesRevision++;
       _changesError = false;
     } catch (_) {
-      if (!_live(generation)) return;
+      if (!_live(generation) || seq != _changesSeq) return;
       _changesError = true;
     }
     _notify();
@@ -578,8 +693,14 @@ class GitRepoController extends ChangeNotifier {
       final value = await GitApi.stashList(path);
       if (!_live(generation)) return;
       _stashes = value;
+      _stashesError = false;
       _notify();
-    } catch (_) {}
+    } catch (_) {
+      if (_live(generation)) {
+        _stashesError = true;
+        _notify();
+      }
+    }
   }
 
   /// [emitOnChange] tells the rest of the app (project chips) when the counts moved, for refreshes that do not
@@ -639,9 +760,21 @@ class GitRepoController extends ChangeNotifier {
   /// Throws on failure, like the branch operations that await it.
   Future<void> _refreshBranches(String path, int generation) async {
     if (!_live(generation)) return;
-    final value = await GitApi.listBranches(path);
+    final List<GitBranchInfo> value;
+    try {
+      value = await GitApi.listBranches(path);
+    } catch (_) {
+      if (_live(generation)) {
+        _branchesError = true;
+        _branchesLoading = false;
+        _notify();
+      }
+      rethrow;
+    }
     if (!_live(generation)) return;
     _branches = value;
+    _branchesError = false;
+    _branchesLoading = false;
     _notify();
     _syncProtection();
     _syncPrPoll();
@@ -826,13 +959,18 @@ class GitRepoController extends ChangeNotifier {
   }
 
   Future<void> _runAutoFetch() async {
-    if (_busy != null || ghAppHidden() || _remotes.isEmpty) return;
+    if (_busy != null || _userWaiting > 0 || ghAppHidden() || _remotes.isEmpty) return;
     final generation = _generation;
     final path = this.path;
     try {
-      await GitApi.fetch(path);
+      // Takes the operation lock, so it never overlaps a user operation; a user call that arrives meanwhile waits for it.
+      final op = run('auto-fetch', () => GitApi.fetch(path), keepUndo: true);
+      _autoFetchOp = op.then<void>((_) {}, onError: (Object _) {});
+      await op;
     } catch (_) {
       return;
+    } finally {
+      _autoFetchOp = null;
     }
     _refreshAheadBehind(path, generation, emitOnChange: true);
   }
@@ -856,6 +994,17 @@ class GitRepoController extends ChangeNotifier {
   Future<void> stage(String file) => _fileOp('stage:$file', (path) => GitApi.stageFile(path, file));
 
   Future<void> unstage(String file) => _fileOp('unstage:$file', (path) => GitApi.unstageFile(path, file));
+
+  /// Stages a Changes entry. A rename that shows here has its old path staged already (that is what makes it a rename), so
+  /// only the new path is added: `git add` on a path that is gone from both the index and the work tree would fail.
+  Future<void> stageChange(GitChangedFile file) => _fileOp('stage:${file.path}', (path) => GitApi.stageFile(path, changeTarget(file)));
+
+  /// Unstages a Changes entry; for a rename both paths, so the old file is back in the index as well.
+  Future<void> unstageChange(GitChangedFile file) => _fileOp('unstage:${file.path}', (path) async {
+    for (final p in changePaths(file)) {
+      await GitApi.unstageFile(path, p);
+    }
+  });
 
   /// Stages the hunks and lines in [patch] (a diff of one file), or unstages them when [reverse] is true.
   Future<void> stagePatch(String patch, {required bool reverse}) =>
@@ -892,6 +1041,9 @@ class GitRepoController extends ChangeNotifier {
   /// Returns the snapshot id that [restoreSnapshot] takes, or null when nothing was saved (Safe discard off, or nothing to discard).
   Future<String?> discardFile(String file) => _discard('discard:$file', [file]);
 
+  /// [discardFile] for a Changes entry; a rename discards both of its paths.
+  Future<String?> discardChange(GitChangedFile file) => _discard('discard:${file.path}', changePaths(file));
+
   /// With Safe discard off, stashes everything first so the discarded work can still be recovered.
   Future<String?> discardAll() => _discard('discard-all', const []);
 
@@ -907,7 +1059,9 @@ class GitRepoController extends ChangeNotifier {
       await GitApi.discardChanges(path, false);
       await _refreshStashes(path, generation);
     } else {
-      await GitApi.discardFile(path, files.single);
+      for (final file in files) {
+        await GitApi.discardFile(path, file);
+      }
     }
     await _refreshChanges(path, generation);
     _emitStatus();
@@ -915,14 +1069,26 @@ class GitRepoController extends ChangeNotifier {
     return snapshot;
   });
 
-  /// Puts a discard snapshot back: the files and what was staged.
-  Future<void> restoreSnapshot(String id) => run('restore', () async {
-    final generation = _generation;
+  /// Puts a discard snapshot back: the files and what was staged. [path] is the project the snapshot was made in; when the
+  /// sidebar has moved to another project since, it is restored there without touching this controller's state.
+  Future<void> restoreSnapshot(String id, {String? path}) {
+    final target = path ?? this.path;
+    if (target != this.path) {
+      return GitApi.restoreSnapshot(target, id).then((_) => _emitStatus());
+    }
+    return run('restore', () async {
+      final generation = _generation;
+      await GitApi.restoreSnapshot(target, id);
+      await _refreshChanges(target, generation);
+      _emitStatus();
+    });
+  }
+
+  /// [restoreSnapshot] pinned to the project open now, for a Restore button that may be pressed after the project changed.
+  Future<void> Function(String id) get snapshotRestorer {
     final path = this.path;
-    await GitApi.restoreSnapshot(path, id);
-    await _refreshChanges(path, generation);
-    _emitStatus();
-  });
+    return (id) => restoreSnapshot(id, path: path);
+  }
 
   Future<void> _stashOp(String key, Future<void> Function(String path) action, {bool refreshChanges = true}) => run(key, () async {
     final generation = _generation;
@@ -944,12 +1110,21 @@ class GitRepoController extends ChangeNotifier {
 
   Future<void> stashDrop(int index) => _stashOp('stash:drop:$index', (path) => GitApi.stashDrop(path, index), refreshChanges: false);
 
+  /// Whether a commit needs no staging first: something is staged, or files are unmerged (staging those would mark them
+  /// resolved). Read from git, because the cached list may be a moment old.
+  Future<bool> _hasStagedNow(String path) async {
+    var files = _files;
+    try {
+      files = await GitApi.changedFiles(path);
+    } catch (_) {}
+    return files.any(isStagedChange) || files.any((f) => isConflictedStatus(f.status));
+  }
+
   /// Stages everything first when nothing is staged.
   Future<void> commit(String message, {bool amend = false}) => run('commit', () async {
     final generation = _generation;
     final path = this.path;
-    final hasStaged = _files.any(isStagedChange);
-    if (!hasStaged) await GitApi.stageFile(path, '.');
+    if (!await _hasStagedNow(path)) await GitApi.stageFile(path, '.');
     await GitApi.commit(path, message, amend);
     _headChanged();
     _refreshChanges(path, generation);
@@ -985,21 +1160,36 @@ class GitRepoController extends ChangeNotifier {
 
   /// Commits on a new [branch], publishes it and opens a pull request against the current branch.
   /// [onCommitted] runs right after the commit lands, before publishing.
+  /// A failure before the commit lands puts you back on the branch you started on and removes the new branch, so the
+  /// message and the changes are still there and the same name can be tried again. After the commit landed the work is
+  /// safe on the new branch, so the error is shown and you stay there.
   Future<void> commitToPullRequest(String branch, String message, String title, {VoidCallback? onCommitted}) => run('commit-pr', () async {
     final generation = _generation;
     final path = this.path;
     final base = currentBranch?.name;
-    if (base == null) throw StateError('no current branch');
-    final hasStaged = _files.any(isStagedChange);
+    if (base == null) throw ghTr('git:no_current_branch');
+    var created = false;
+    var landed = false;
     try {
+      final hasStaged = await _hasStagedNow(path);
       await GitApi.createBranch(path, branch);
+      created = true;
       await GitApi.switchBranch(path, branch);
       if (!hasStaged) await GitApi.stageFile(path, '.');
       await GitApi.commit(path, message, false);
+      landed = true;
       onCommitted?.call();
       await GitApi.branchPublish(path, branch);
       final url = await GitAuthApi.openPullRequest(path, branch, base, title);
       OpenerApi.openUrl(url).catchError((Object e) => onError?.call(e));
+    } catch (_) {
+      if (created && !landed) {
+        try {
+          await GitApi.switchBranch(path, base);
+          await GitApi.deleteBranch(path, branch);
+        } catch (_) {}
+      }
+      rethrow;
     } finally {
       await _refreshBranches(path, generation).catchError((Object _) {});
       _headChanged();
@@ -1029,10 +1219,21 @@ class GitRepoController extends ChangeNotifier {
     await _afterHeadChange(path, generation, merge: true);
   });
 
+  /// A pull that stops on conflicts may come back as an error; the merge banner has to show what is really there.
+  Future<T> _mergeAware<T>(String path, int generation, Future<T> Function() action) async {
+    try {
+      return await action();
+    } catch (_) {
+      await _refreshMergeState(path, generation);
+      await _refreshChanges(path, generation);
+      rethrow;
+    }
+  }
+
   Future<void> pull() => run('pull', () async {
     final generation = _generation;
     final path = this.path;
-    await GitApi.pull(path);
+    await _mergeAware(path, generation, () => GitApi.pull(path));
     await _afterHeadChange(path, generation, merge: true);
     await _offerUndo(path, generation);
   });
@@ -1047,8 +1248,10 @@ class GitRepoController extends ChangeNotifier {
   Future<void> sync() => run('sync', () async {
     final generation = _generation;
     final path = this.path;
-    await GitApi.pull(path);
-    await GitApi.push(path);
+    await _mergeAware(path, generation, () async {
+      await GitApi.pull(path);
+      await GitApi.push(path);
+    });
     await _afterHeadChange(path, generation, merge: true);
   });
 
@@ -1056,7 +1259,7 @@ class GitRepoController extends ChangeNotifier {
   /// stale (another tool moved that worktree), so the refusal is made on a fresh list, never on the cached one alone.
   Future<void> _refuseWorktreeBranch(String name, WorktreeRefusedAction action) async {
     if (worktreeOf(name) == null) return;
-    await refreshWorktrees();
+    await refreshWorktrees(fresh: true);
     if (worktreeOf(name) case final other?) throw worktreeRefusal(action, name, other.path);
   }
 
@@ -1064,7 +1267,7 @@ class GitRepoController extends ChangeNotifier {
   /// worktree holds the branch (whatever language git speaks); otherwise git's English message is read; otherwise it is as is.
   Future<Object> _explainGitRefusal(Object error, String name, WorktreeRefusedAction action) async {
     if (!_worktreesEnabled) return error;
-    await refreshWorktrees();
+    await refreshWorktrees(fresh: true);
     if (worktreeOf(name) case final other?) return worktreeRefusal(action, name, other.path);
     return worktreeRefusalFromGitError(error, action, name) ?? error;
   }
@@ -1089,9 +1292,13 @@ class GitRepoController extends ChangeNotifier {
   Future<void> createBranch(String name) => run('create-branch', () async {
     final generation = _generation;
     final path = this.path;
-    await GitApi.createBranch(path, name);
-    await GitApi.switchBranch(path, name);
-    await _refreshBranches(path, generation);
+    try {
+      await GitApi.createBranch(path, name);
+      await GitApi.switchBranch(path, name);
+    } finally {
+      // The branch exists even when the switch failed, so the list has to show it.
+      await _refreshBranches(path, generation).catchError((Object _) {});
+    }
     await _afterHeadChange(path, generation);
   });
 
@@ -1156,13 +1363,13 @@ class GitRepoController extends ChangeNotifier {
 
   Future<void> pushTag(String name) => run('tag:push:$name', () async {
     final remote = tagRemote;
-    if (remote == null) throw 'No git remote is configured for this project';
+    if (remote == null) throw ghTr('git:no_remote_configured');
     await GitApi.pushTag(path, remote, name);
   });
 
   Future<void> deleteRemoteTag(String name) => run('tag:delete-remote:$name', () async {
     final remote = tagRemote;
-    if (remote == null) throw 'No git remote is configured for this project';
+    if (remote == null) throw ghTr('git:no_remote_configured');
     await GitApi.deleteRemoteTag(path, remote, name);
   });
 

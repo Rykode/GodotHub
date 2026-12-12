@@ -20,7 +20,7 @@ const UPDATER_PUBLIC_KEY_V2: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1Ymx
 
 pub const APP: AppInfo = AppInfo {
     identifier: "Ryko.GodotHub",
-    display_name: "GodotHub",
+    display_name: "GOLEM",
     cli_shim_name: "godothub",
     update_endpoint: "https://github.com/RykoTheDev/godothub/releases/latest/download/latest-v2.json",
     updater_public_keys: &[UPDATER_PUBLIC_KEY_V2],

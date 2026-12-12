@@ -70,6 +70,27 @@ void main() {
     expect(find.text('Do it'), findsOneWidget);
   });
 
+  test('every confirmation has a unique id and a settings label', () {
+    final ids = {for (final kind in RemovalConfirm.values) kind.id};
+    expect(ids.length, RemovalConfirm.values.length);
+    for (final kind in RemovalConfirm.values) {
+      expect(ghTr('settings:${kind.labelKey}'), isNot(kind.labelKey), reason: kind.id);
+    }
+  });
+
+  testWidgets('the git confirmations skip on their own once ticked', (tester) async {
+    final (host, _) = await _pump(tester, ['git_branch_delete']);
+    bool? skipped;
+    _ask(host, RemovalConfirm.gitBranchDelete).then((v) => skipped = v);
+    await tester.pumpAndSettle();
+    expect(skipped, isTrue);
+    expect(find.text('Do it'), findsNothing);
+
+    _ask(host, RemovalConfirm.gitStashDrop);
+    await tester.pumpAndSettle();
+    expect(find.text('Do it'), findsOneWidget);
+  });
+
   testWidgets('cancelling with the box ticked skips nothing', (tester) async {
     final (host, container) = await _pump(tester, []);
     bool? result;

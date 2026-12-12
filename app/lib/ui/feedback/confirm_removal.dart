@@ -15,7 +15,10 @@ enum RemovalConfirm {
   projectBulkDelete('project_bulk_delete', 'confirm_project_bulk_delete'),
   versionUninstall('version_uninstall', 'confirm_version_uninstall'),
   exportTemplatesRemove('export_templates_remove', 'confirm_export_templates_remove'),
-  exportTemplatesOrphanDelete('export_templates_orphan_delete', 'confirm_export_templates_orphan_delete');
+  exportTemplatesOrphanDelete('export_templates_orphan_delete', 'confirm_export_templates_orphan_delete'),
+  gitBranchDelete('git_branch_delete', 'confirm_git_branch_delete'),
+  gitStashDrop('git_stash_drop', 'confirm_git_stash_drop'),
+  gitDiscardAll('git_discard_all', 'confirm_git_discard_all');
 
   const RemovalConfirm(this.id, this.labelKey);
 

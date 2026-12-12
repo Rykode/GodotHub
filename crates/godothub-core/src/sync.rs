@@ -15,28 +15,30 @@ struct SyncState {
     pushed_at: String,
 }
 
-fn persistent_gist_dir(app: &AppHandle) -> PathBuf {
+fn persistent_gist_dir(app: &AppHandle) -> Result<PathBuf, String> {
     if let Ok(home) = app.path().home_dir() {
-        home.join(".godothub")
+        Ok(home.join(".godothub"))
     } else {
-        app.path().app_data_dir().expect("no app data dir")
+        app.path().app_data_dir().map_err(|_| "No app data folder is available".to_string())
     }
 }
 
-fn sync_state_file(app: &AppHandle) -> PathBuf {
-    let base = persistent_gist_dir(app);
+fn sync_state_file(app: &AppHandle) -> Result<PathBuf, String> {
+    let base = persistent_gist_dir(app)?;
     if !base.exists() {
         let _ = fs::create_dir_all(&base);
     }
-    base.join("gist-sync.json")
+    Ok(base.join("gist-sync.json"))
 }
 
 fn read_sync_state(app: &AppHandle) -> Option<SyncState> {
-    persist::read_json_opt(&sync_state_file(app))
+    persist::read_json_opt(&sync_state_file(app).ok()?)
 }
 
 fn write_sync_state(app: &AppHandle, state: &SyncState) {
-    let _ = persist::write_json(&sync_state_file(app), state);
+    if let Ok(path) = sync_state_file(app) {
+        let _ = persist::write_json(&path, state);
+    }
 }
 
 pub async fn gist_sync_get_info(app: AppHandle) -> Option<GistSyncResult> {
@@ -338,19 +340,18 @@ pub async fn gist_sync_push(app: AppHandle) -> Result<GistSyncResult, String> {
             Err(update_err) => return Err(update_err),
         },
         None => match find_backup_gist(&client, &token).await {
-            Ok(Some(found)) => match update_gist(&client, &token, &found.id, &content).await {
-                Ok(url) => (found.id, url),
-                Err(update_err) if update_err.contains("HTTP 404") => {
-                    eprintln!("Gist update failed ({update_err}), creating a new one...");
-                    create_gist(&client, &token, &content).await?
-                }
-                Err(update_err) => return Err(update_err),
-            },
-            Ok(None) => create_gist(&client, &token, &content).await?,
-            Err(err) => {
-                eprintln!("Could not look for an existing gist ({err}), creating a new one...");
-                create_gist(&client, &token, &content).await?
+            // This machine has never synced, so it may not hold what the backup holds. Pulling first
+            // records the link; pushing blind would replace another PC's data.
+            Ok(Some(found)) => {
+                let when = found.updated_at.as_deref().filter(|t| !t.is_empty()).unwrap_or("an unknown time");
+                return Err(format!(
+                    "A cloud backup already exists for this GitHub account (last updated {when}). \
+                     Pull it first so it is not overwritten, then push again."
+                ));
             }
+            Ok(None) => create_gist(&client, &token, &content).await?,
+            // Creating one here would orphan a backup that merely could not be listed right now.
+            Err(err) => return Err(err),
         },
     };
     let pushed_at = chrono::Utc::now().to_rfc3339();
@@ -480,7 +481,7 @@ pub async fn gist_sync_pull(app: AppHandle) -> Result<crate::models::AppSettings
     let content = full_gist_content(&client, &token, file).await?;
     let backup: crate::backup::AppBackup =
         serde_json::from_str(&content).map_err(|e| e.to_string())?;
-    let settings = crate::backup::apply_app_backup(&app, backup)?;
+    let settings = crate::backup::apply_app_backup(&app, backup, true)?;
 
     let scan_depth = settings.scan_depth;
     let project_dirs = settings.project_scan_dirs.clone();
@@ -513,23 +514,31 @@ fn gist_id_from_input(input: &str) -> Result<String, String> {
     if trimmed.is_empty() {
         return Err("Gist URL or ID cannot be empty".into());
     }
-    if let Some(id) = trimmed
-        .strip_prefix("https://gist.github.com/")
-        .or_else(|| trimmed.strip_prefix("http://gist.github.com/"))
-    {
-        let id = id.trim_end_matches('/');
-        if let Some(pos) = id.rfind('/') {
-            return Ok(id[pos + 1..].to_string());
-        }
-        if !id.is_empty() {
+    let is_id = |s: &str| s.len() >= 5 && s.chars().all(|c| c.is_ascii_alphanumeric());
+    let lower = trimmed.to_ascii_lowercase();
+    let path = ["https://gist.github.com/", "http://gist.github.com/"]
+        .iter()
+        .find(|p| lower.starts_with(*p))
+        .map(|p| &trimmed[p.len()..]);
+    if let Some(path) = path {
+        let path = path.split(['?', '#']).next().unwrap_or("");
+        let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+        // `user/id[/raw/...]`, or just `id`. A bare id first (hex or digits) wins over a user name.
+        let id = match segments.as_slice() {
+            [] => None,
+            [only] => Some(*only),
+            [first, second, ..] => {
+                if first.len() >= 20 && first.chars().all(|c| c.is_ascii_hexdigit()) {
+                    Some(*first)
+                } else {
+                    Some(*second)
+                }
+            }
+        };
+        if let Some(id) = id.filter(|id| is_id(id)) {
             return Ok(id.to_string());
         }
-    }
-    if trimmed
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '-')
-        && trimmed.len() >= 5
-    {
+    } else if is_id(trimmed) {
         return Ok(trimmed.to_string());
     }
     Err("Invalid gist reference. Paste a full GitHub gist URL \
@@ -564,6 +573,7 @@ pub async fn gist_sync_pull_by_url(
     let content = full_gist_content(&client, &token, file).await?;
     let backup: crate::backup::AppBackup =
         serde_json::from_str(&content).map_err(|e| e.to_string())?;
+    let settings = crate::backup::apply_app_backup(&app, backup, false)?;
     write_sync_state(
         &app,
         &SyncState {
@@ -575,31 +585,8 @@ pub async fn gist_sync_pull_by_url(
                 .unwrap_or_else(|| chrono::Utc::now().to_rfc3339()),
         },
     );
-    let settings = crate::backup::apply_app_backup(&app, backup)?;
 
-    let scan_depth = settings.scan_depth;
-    let project_dirs = settings.project_scan_dirs.clone();
-    let version_dirs = settings.version_scan_dirs.clone();
-    let template_dir = settings.template_scan_dir.clone();
-    let app2 = app.clone();
-    let _ = tokio::task::spawn_blocking(move || {
-        if !project_dirs.is_empty() {
-            let _ = crate::scan::scan_for_projects_blocking(
-                app2.clone(),
-                project_dirs,
-                scan_depth,
-                false,
-            );
-        }
-        if !version_dirs.is_empty() {
-            let _ = crate::scan::scan_for_versions_blocking(app2.clone(), version_dirs, scan_depth);
-        }
-        if template_dir.is_some() {
-            let _ = crate::templates::sync_templates_with_scan_dir_blocking(&app2);
-        }
-    })
-    .await;
-
+    // No automatic scans here: the paths came from a gist the user pasted, not from their own backup.
     Ok(settings)
 }
 #[cfg(test)]
@@ -703,6 +690,18 @@ mod tests {
             "abc123def456"
         );
         assert_eq!(gist_id_from_input("abc123def456").unwrap(), "abc123def456");
+        assert_eq!(
+            gist_id_from_input("https://gist.github.com/me/abc123def456?x=1#file-a").unwrap(),
+            "abc123def456"
+        );
+        assert_eq!(
+            gist_id_from_input("https://gist.github.com/me/abc123def456/raw/file.json").unwrap(),
+            "abc123def456"
+        );
+        assert_eq!(
+            gist_id_from_input("https://gist.github.com/0123456789abcdef0123456789abcdef/raw").unwrap(),
+            "0123456789abcdef0123456789abcdef"
+        );
         assert!(gist_id_from_input("   ").is_err());
         assert!(gist_id_from_input("https://example.com/not-a-gist").is_err());
     }

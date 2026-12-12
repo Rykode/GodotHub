@@ -100,7 +100,10 @@ class _GhConfirmDialogState extends State<GhConfirmDialog> {
               GhCheckbox(
                 checked: _dontAskAgain,
                 label: context.tr.common.dont_ask_again,
-                child: Text(context.tr.common.dont_ask_again, style: theme.text(size: GhTextSize.sm, color: theme.muted)),
+                child: Text(
+                  context.tr.common.dont_ask_again,
+                  style: theme.text(size: GhTextSize.sm, color: theme.muted),
+                ),
                 onChanged: (value) {
                   setState(() => _dontAskAgain = value);
                   widget.onDontAskAgainChanged!(value);

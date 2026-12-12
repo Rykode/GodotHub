@@ -7,6 +7,8 @@ import '../design/design.dart';
 import '../modals/create_worktree_modal.dart';
 import '../logic/worktree_paths.dart';
 import '../src/rust/api/types.dart';
+import '../ui/feedback/confirm_dialog.dart';
+import '../ui/feedback/confirm_removal.dart';
 import '../ui/feedback/modal_shell.dart';
 import '../ui/controls/text_input.dart';
 import '../ui/core/i18n.dart';
@@ -14,6 +16,7 @@ import '../ui/core/interaction.dart';
 import '../ui/feedback/toast.dart';
 import '../ui/overlays/context_menu.dart';
 import '../ui/overlays/menu.dart';
+import '../ui/reusables/state_panel.dart';
 import '../ui/shell/smooth_scroll.dart';
 import 'git_actions.dart';
 import 'git_controller.dart';
@@ -138,6 +141,8 @@ class _GitBranchMenuButtonState extends State<GitBranchMenuButton> {
     final rows = <Widget>[];
     if (_git.branchesLoading) {
       rows.add(_hint(theme, ghTr('loading')));
+    } else if (_git.branches.isEmpty && _git.branchesError) {
+      rows.add(GhStatePanel.error(title: ghTr('app_error_title'), compact: true, onRetry: _git.retryRefs));
     } else if (branches.isEmpty) {
       rows.add(_hint(theme, gitTr('no_branches')));
     } else {
@@ -350,7 +355,17 @@ class _GitBranchRowState extends State<GitBranchRow> {
 
   Future<void> _delete() async {
     if (_git.busy != null) return;
-    await gitAct(() => _git.deleteBranch(widget.branch.name), gitTr('branch_deleted'));
+    final name = widget.branch.name;
+    final ok = await confirmRemoval(
+      context,
+      RemovalConfirm.gitBranchDelete,
+      title: gitTr('delete_branch_title', args: {'branch': name}),
+      description: gitTr('delete_branch_desc'),
+      confirmLabel: gitTr('delete_branch'),
+      variant: GhConfirmVariant.danger,
+    );
+    if (!ok || !mounted) return;
+    await gitAct(() => _git.deleteBranch(name), gitTr('branch_deleted'));
   }
 
   bool get _canMerge =>
@@ -409,7 +424,7 @@ class _GitBranchRowState extends State<GitBranchRow> {
     try {
       await openWorktreeInGodot(_git.project, _git.worktreeRoot, other.worktree, switchTo);
     } catch (e) {
-      ghToasts.pushToast(GhToastType.error, '$e');
+      ghToasts.pushToast(GhToastType.error, gitShortError(e));
     }
   }
 
@@ -465,10 +480,18 @@ class _GitBranchRowState extends State<GitBranchRow> {
     final trailing = <Widget>[
       if (inWorktree != null && _git.onSwitchProject != null)
         GitIconAction(
-          tooltip: inWorktree.missing ? gitTr('worktree_folder_missing') : ghTr('open_editor'),
+          tooltip: inWorktree.missing ? gitTr('worktree_folder_missing') : gitTr('worktree_open_editor'),
           icon: GhIcons.externalLink,
           hover: theme.accent,
           onPressed: inWorktree.missing ? null : _openInGodot,
+        ),
+      if (_canRebase)
+        GitIconAction(
+          key: ValueKey('git-branch-rebase:$name'),
+          tooltip: gitTr('rebase_onto'),
+          icon: GhIcons.gitBranch,
+          hover: theme.accent,
+          onPressed: idle ? _rebase : null,
         ),
       if (_canCreateWorktree)
         GitIconAction(
@@ -515,7 +538,7 @@ class _GitBranchRowState extends State<GitBranchRow> {
         if (_git.worktreeOf(name) case final other?)
           GhMenuItem(
             id: 'open-worktree',
-            label: ghTr('open_editor'),
+            label: gitTr('worktree_open_editor'),
             icon: GhIcons.externalLink,
             disabled: other.missing,
             onSelected: _openInGodot,
@@ -557,9 +580,12 @@ class _GitBranchRowState extends State<GitBranchRow> {
               if (trailing.isNotEmpty)
                 Padding(
                   padding: EdgeInsetsDirectional.only(end: theme.space(1)),
-                  child: Opacity(
-                    opacity: !reveal || _hovered || _focused ? 1 : 0,
-                    child: Row(mainAxisSize: MainAxisSize.min, children: trailing),
+                  child: IgnorePointer(
+                    ignoring: reveal && !_hovered && !_focused,
+                    child: Opacity(
+                      opacity: !reveal || _hovered || _focused ? 1 : 0,
+                      child: Row(mainAxisSize: MainAxisSize.min, children: trailing),
+                    ),
                   ),
                 ),
             ],

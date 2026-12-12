@@ -73,9 +73,38 @@ fn drain(mut source: impl Read + Send + 'static, sink: Arc<Mutex<Capture>>) -> s
     })
 }
 
+/// Output as text. A process that writes UTF-8 is read as such; anything else on Windows is in the OEM code page that
+/// cmd and most console tools use, so it is converted from there instead of turning into replacement characters.
+fn decode_output(bytes: &[u8]) -> String {
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        return text.to_string();
+    }
+    #[cfg(windows)]
+    {
+        extern "system" {
+            fn MultiByteToWideChar(code_page: u32, flags: u32, src: *const u8, src_len: i32, dst: *mut u16, dst_len: i32) -> i32;
+        }
+        const CP_OEMCP: u32 = 1;
+        if let Ok(len) = i32::try_from(bytes.len()) {
+            // SAFETY: both calls get valid buffers with the lengths they are told; the first only measures.
+            unsafe {
+                let needed = MultiByteToWideChar(CP_OEMCP, 0, bytes.as_ptr(), len, std::ptr::null_mut(), 0);
+                if needed > 0 {
+                    let mut wide = vec![0u16; needed as usize];
+                    let written = MultiByteToWideChar(CP_OEMCP, 0, bytes.as_ptr(), len, wide.as_mut_ptr(), needed);
+                    if written > 0 {
+                        return String::from_utf16_lossy(&wide[..written as usize]);
+                    }
+                }
+            }
+        }
+    }
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
 /// The last `TAIL_LINES` lines, no more than `TAIL_BYTES`, and whether anything was cut.
 fn tail_of(capture: &Capture) -> (String, bool) {
-    let text = String::from_utf8_lossy(&capture.bytes).replace("\r\n", "\n");
+    let text = decode_output(&capture.bytes).replace("\r\n", "\n");
     let text = text.trim_end_matches(['\n', '\r']);
     let mut truncated = capture.dropped;
     let lines: Vec<&str> = text.split('\n').collect();
@@ -95,12 +124,35 @@ fn tail_of(capture: &Capture) -> (String, bool) {
     (out, truncated)
 }
 
-fn shell_command(command: &str) -> Command {
+/// The folder as cmd can use it: no `\\?\` prefix. `Some(unc)` when it is still a network path, which cmd cannot
+/// start in (it falls back to the Windows folder), so the command is wrapped in `pushd`.
+#[cfg(windows)]
+fn cmd_folder(path: &str) -> (String, bool) {
+    let plain = if let Some(rest) = path.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = path.strip_prefix(r"\\?\") {
+        rest.to_string()
+    } else {
+        path.to_string()
+    };
+    let unc = plain.starts_with(r"\\");
+    (plain, unc)
+}
+
+fn shell_command(command: &str, folder: &str) -> Command {
     #[cfg(windows)]
     {
         let mut cmd = Command::new("cmd");
+        let (plain, unc) = cmd_folder(folder);
         // `/s` strips the outer quotes only; the rest is passed through untouched.
-        cmd.args(["/d", "/s", "/c"]).raw_arg(format!("\"{command}\""));
+        if unc {
+            // pushd maps the share to a drive letter for the command; cmd itself starts in a local folder.
+            cmd.args(["/d", "/s", "/c"]).raw_arg(format!("\"pushd \"{plain}\" && {command}\""));
+            cmd.current_dir(std::env::temp_dir());
+        } else {
+            cmd.args(["/d", "/s", "/c"]).raw_arg(format!("\"{command}\""));
+            cmd.current_dir(plain);
+        }
         cmd.creation_flags(crate::terminal::CREATE_NO_WINDOW);
         cmd
     }
@@ -109,6 +161,7 @@ fn shell_command(command: &str) -> Command {
         use std::os::unix::process::CommandExt;
         let mut cmd = Command::new("sh");
         cmd.arg("-c").arg(command);
+        cmd.current_dir(folder);
         // Its own process group, so the timeout can kill everything the command started.
         cmd.process_group(0);
         cmd
@@ -153,13 +206,13 @@ pub(crate) fn run_precommit_blocking(path: &str, command: &str, timeout_secs: u3
         return failed("The project folder does not exist.");
     }
     let timeout = Duration::from_secs(u64::from(if timeout_secs == 0 { DEFAULT_TIMEOUT_SECS } else { timeout_secs.min(MAX_TIMEOUT_SECS) }));
-    let mut cmd = shell_command(command);
+    let mut cmd = shell_command(command, path);
     crate::terminal::sanitize_child_env(&mut cmd);
     // cmd looks in the current folder first for a bare command name: a godot.bat or godot.cmd that came with the project
     // must not run in place of the user's godot. This variable turns that search off.
     #[cfg(windows)]
     cmd.env("NoDefaultCurrentDirectoryInExePath", "1");
-    cmd.current_dir(path).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = match cmd.spawn() {
         Ok(child) => child,
         Err(e) => return failed(&format!("The check could not be started: {e}")),

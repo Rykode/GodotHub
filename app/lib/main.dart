@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:nativeapi/nativeapi.dart' as native_ui;
 
 import 'api/diagnostics.dart';
 import 'build_switches.dart';
@@ -48,6 +49,14 @@ Future<void> main() async {
   ErrorWidget.builder = ghErrorWidget;
   installBugReportErrorCapture();
   registerBundledLicenses();
+  try {
+    await _boot();
+  } catch (error, stack) {
+    await _showStartupFailure(error, stack);
+  }
+}
+
+Future<void> _boot() async {
   await RustLib.init();
   Diagnostics.markReady();
   if (testBuildSwitches.isNotEmpty) Diagnostics.record('build', 'Test switches: ${testBuildSwitches.join(', ')}');
@@ -86,6 +95,55 @@ Future<void> main() async {
     unawaited(Future<void>.delayed(const Duration(seconds: 5), runUpdaterLab));
   }
 }
+
+/// Startup failed before the app could draw: show the error in a plain window instead of leaving a process with no window.
+Future<void> _showStartupFailure(Object error, StackTrace stack) async {
+  debugPrint('Startup failed: $error\n$stack');
+  try {
+    Diagnostics.record('startup', Diagnostics.describe(error, stack));
+  } catch (_) {}
+  try {
+    if (AppWindow.maybeInstance == null) await AppWindow.start(title: 'GOLEM', useOsDecorations: true);
+  } catch (_) {}
+  try {
+    final window = native_ui.WindowManager.instance.getCurrent();
+    window?.show();
+    window?.focus();
+  } catch (_) {}
+  runApp(_StartupFailure(error: '$error'));
+}
+
+class _StartupFailure extends StatelessWidget {
+  const _StartupFailure({required this.error});
+
+  final String error;
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData.dark(),
+    home: Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('GOLEM could not start', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 12),
+                SelectableText(error),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 
 class GodotHubApp extends ConsumerStatefulWidget {
   const GodotHubApp({super.key, required this.title, required this.initialSettings});
@@ -126,6 +184,7 @@ class _GodotHubAppState extends ConsumerState<GodotHubApp> with WidgetsBindingOb
   @override
   void dispose() {
     _contrastWatch?.cancel();
+    _imageCacheTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -136,9 +195,16 @@ class _GodotHubAppState extends ConsumerState<GodotHubApp> with WidgetsBindingOb
     GhI18n.instance.setLanguageSetting(current.language, systemLocales: locales);
   }
 
+  Timer? _imageCacheTimer;
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.hidden) PaintingBinding.instance.imageCache.clear();
+    _imageCacheTimer?.cancel();
+    _imageCacheTimer = null;
+    // Minimising also reports hidden; only a window that stays hidden for a while (tray) drops the images.
+    if (state == AppLifecycleState.hidden) {
+      _imageCacheTimer = Timer(const Duration(minutes: 5), () => PaintingBinding.instance.imageCache.clear());
+    }
   }
 
   @override

@@ -11,7 +11,7 @@ import '../ui/reusables/modal_kit.dart';
 final _invalidRefChars = RegExp(r'[\s~^:?*\[\\\x00-\x1f\x7f]');
 
 bool isValidBranchName(String name) {
-  if (name.isEmpty || name == '@') return false;
+  if (name.isEmpty || name == '@' || name.startsWith('-')) return false;
   if (_invalidRefChars.hasMatch(name)) return false;
   if (name.contains('..') || name.contains('@{') || name.contains('//')) return false;
   if (name.startsWith('/') || name.endsWith('/') || name.endsWith('.') || name.endsWith('.lock')) return false;
@@ -76,6 +76,7 @@ class _ProtectedBranchModalState extends State<ProtectedBranchModal> {
     });
     try {
       await widget.onCreatePullRequest(name);
+      if (mounted) setState(() => _busy = false);
     } catch (e) {
       if (mounted) {
         setState(() {

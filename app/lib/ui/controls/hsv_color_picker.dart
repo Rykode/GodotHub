@@ -1,9 +1,12 @@
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../design/design.dart';
+import '../core/i18n.dart';
+import '../core/interaction.dart';
 
 @immutable
 class GhHsv {
@@ -117,20 +120,87 @@ const _hueStops = [
 
 class _GhHsvColorPickerState extends State<GhHsvColorPicker> {
   _Drag? _dragging;
+  bool _svFocused = false;
+  bool _hueFocused = false;
+  double? _hue;
+  String? _emitted;
 
-  GhHsv get _hsv => hexToHsv(widget.value);
+  /// The hue is not recoverable from a grey or black hex, so the one last picked is kept while
+  /// the value is the one this picker produced.
+  GhHsv get _hsv {
+    final derived = hexToHsv(widget.value);
+    final hue = _hue;
+    // Pointer moves can arrive faster than the parent rebuilds, so while dragging the picked hue is used as is.
+    if (hue != null && (_dragging != null || _emitted == widget.value.toLowerCase())) {
+      return GhHsv(hue, derived.s, derived.v);
+    }
+    return derived;
+  }
+
+  void _emit(double h, double s, double v) {
+    final hex = hsvToHex(h, s, v);
+    _hue = h;
+    _emitted = hex.toLowerCase();
+    widget.onChanged(hex);
+  }
 
   void _updateFromSv(Offset local) {
     final size = widget.size;
     final s = (local.dx / size * 100).clamp(0.0, 100.0);
     final v = (100 - local.dy / size * 100).clamp(0.0, 100.0);
-    widget.onChanged(hsvToHex(_hsv.h, s, v));
+    _emit(_hsv.h, s, v);
   }
 
   void _updateFromHue(Offset local) {
     final h = (local.dx / widget.size * 360).clamp(0.0, 359.0);
     final hsv = _hsv;
-    widget.onChanged(hsvToHex(h, hsv.s, hsv.v));
+    _emit(h, hsv.s, hsv.v);
+  }
+
+  void _nudgeSv(double ds, double dv) {
+    final hsv = _hsv;
+    _emit(hsv.h, (hsv.s + ds).clamp(0.0, 100.0), (hsv.v + dv).clamp(0.0, 100.0));
+  }
+
+  void _nudgeHue(double dh) {
+    final hsv = _hsv;
+    _emit((hsv.h + dh).clamp(0.0, 359.0), hsv.s, hsv.v);
+  }
+
+  KeyEventResult _onSvKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final step = HardwareKeyboard.instance.isShiftPressed ? 10.0 : 1.0;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.arrowLeft) {
+      _nudgeSv(-step, 0);
+    } else if (key == LogicalKeyboardKey.arrowRight) {
+      _nudgeSv(step, 0);
+    } else if (key == LogicalKeyboardKey.arrowUp) {
+      _nudgeSv(0, step);
+    } else if (key == LogicalKeyboardKey.arrowDown) {
+      _nudgeSv(0, -step);
+    } else {
+      return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
+
+  KeyEventResult _onHueKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final step = HardwareKeyboard.instance.isShiftPressed ? 10.0 : 1.0;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowDown) {
+      _nudgeHue(-step);
+    } else if (key == LogicalKeyboardKey.arrowRight || key == LogicalKeyboardKey.arrowUp) {
+      _nudgeHue(step);
+    } else {
+      return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
   }
 
   bool _isPrimary(PointerDownEvent event) => event.kind != PointerDeviceKind.mouse || event.buttons & kPrimaryMouseButton != 0;
@@ -156,6 +226,35 @@ class _GhHsvColorPickerState extends State<GhHsvColorPicker> {
     );
   }
 
+  Widget _focusable({
+    required bool focused,
+    required ValueChanged<bool> onFocus,
+    required FocusOnKeyEventCallback onKey,
+    required BorderRadius radius,
+    required String label,
+    required String value,
+    required String increasedValue,
+    required String decreasedValue,
+    required VoidCallback onIncrease,
+    required VoidCallback onDecrease,
+    required Widget child,
+  }) {
+    return Semantics(
+      label: label,
+      value: value,
+      increasedValue: increasedValue,
+      decreasedValue: decreasedValue,
+      slider: true,
+      onIncrease: onIncrease,
+      onDecrease: onDecrease,
+      child: Focus(
+        onFocusChange: onFocus,
+        onKeyEvent: onKey,
+        child: GhFocusRing(visible: focused, borderRadius: radius, child: child),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = GhTheme.of(context);
@@ -167,51 +266,64 @@ class _GhHsvColorPickerState extends State<GhHsvColorPicker> {
     final svThumbY = (100 - hsv.v) / 100 * size;
     final hueX = hsv.h / 360 * size;
     final pure = HSVColor.fromAHSV(1, hsv.h % 360, 1, 1).toColor();
+    const trackHeight = 14.0;
     final svThumb = theme.space(4);
     final hueThumbW = theme.space(2);
     final hueThumbH = theme.space(5);
 
     final sv = MouseRegion(
       cursor: SystemMouseCursors.precise,
-      child: _region(
-        _Drag.sv,
-        _updateFromSv,
-        Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(radius),
-            border: Border.all(color: theme.line),
-          ),
-          child: ClipRRect(
-            borderRadius: innerRadius,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Positioned.fill(
-                  child: DecoratedBox(decoration: BoxDecoration(gradient: GhGradients.toRight([Colors.white, pure]))),
-                ),
-                Positioned.fill(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(gradient: GhGradients.toTop([Colors.black, Colors.black.withValues(alpha: 0)])),
+      child: _focusable(
+        focused: _svFocused,
+        onFocus: (value) => setState(() => _svFocused = value),
+        onKey: _onSvKey,
+        radius: BorderRadius.circular(radius),
+        label: ghTrOr(context, 'color_picker_saturation_value', 'Saturation and brightness'),
+        value: '${hsv.s.round()}%, ${hsv.v.round()}%',
+        increasedValue: '${hsv.s.round()}%, ${math.min(hsv.v + 5, 100).round()}%',
+        decreasedValue: '${hsv.s.round()}%, ${math.max(hsv.v - 5, 0).round()}%',
+        onIncrease: () => _nudgeSv(0, 5),
+        onDecrease: () => _nudgeSv(0, -5),
+        child: _region(
+          _Drag.sv,
+          _updateFromSv,
+          Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(radius),
+              border: Border.all(color: theme.line),
+            ),
+            child: ClipRRect(
+              borderRadius: innerRadius,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned.fill(
+                    child: DecoratedBox(decoration: BoxDecoration(gradient: GhGradients.toRight([Colors.white, pure]))),
                   ),
-                ),
-                Positioned(
-                  left: svThumbX - svThumb / 2,
-                  top: svThumbY - svThumb / 2,
-                  width: svThumb,
-                  height: svThumb,
-                  child: IgnorePointer(
+                  Positioned.fill(
                     child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 2),
-                        boxShadow: _thumbShadow(2, 4, 0.3),
+                      decoration: BoxDecoration(gradient: GhGradients.toTop([Colors.black, Colors.black.withValues(alpha: 0)])),
+                    ),
+                  ),
+                  Positioned(
+                    left: svThumbX - svThumb / 2,
+                    top: svThumbY - svThumb / 2,
+                    width: svThumb,
+                    height: svThumb,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 2),
+                          boxShadow: _thumbShadow(2, 4, 0.3),
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -220,27 +332,39 @@ class _GhHsvColorPickerState extends State<GhHsvColorPicker> {
 
     final hue = MouseRegion(
       cursor: SystemMouseCursors.click,
-      child: _region(
-        _Drag.hue,
-        _updateFromHue,
-        Container(
-          width: size,
-          height: 14,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(radius),
-            border: Border.all(color: theme.line),
-          ),
-          child: ClipRRect(
-            borderRadius: innerRadius,
+      child: _focusable(
+        focused: _hueFocused,
+        onFocus: (value) => setState(() => _hueFocused = value),
+        onKey: _onHueKey,
+        radius: BorderRadius.circular(radius),
+        label: ghTrOr(context, 'color_picker_hue', 'Hue'),
+        value: '${hsv.h.round()}',
+        increasedValue: '${math.min(hsv.h + 10, 359).round()}',
+        decreasedValue: '${math.max(hsv.h - 10, 0).round()}',
+        onIncrease: () => _nudgeHue(10),
+        onDecrease: () => _nudgeHue(-10),
+        child: _region(
+          _Drag.hue,
+          _updateFromHue,
+          Container(
+            width: size,
+            height: trackHeight,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(radius),
+              border: Border.all(color: theme.line),
+            ),
             child: Stack(
               clipBehavior: Clip.none,
               children: [
                 Positioned.fill(
-                  child: DecoratedBox(decoration: BoxDecoration(gradient: GhGradients.toRight(_hueStops))),
+                  child: ClipRRect(
+                    borderRadius: innerRadius,
+                    child: DecoratedBox(decoration: BoxDecoration(gradient: GhGradients.toRight(_hueStops))),
+                  ),
                 ),
                 Positioned(
                   left: hueX - hueThumbW / 2,
-                  top: 6 - hueThumbH,
+                  top: (trackHeight - 2 - hueThumbH) / 2,
                   width: hueThumbW,
                   height: hueThumbH,
                   child: IgnorePointer(

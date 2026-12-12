@@ -300,7 +300,7 @@ fn ignore_in_git(metadata: &Path) {
     }
     let _ = std::fs::write(
         &path,
-        format!("# GodotHub time tracking is personal.\n{PROJECT_FILE}\n{PROJECT_FILE}.bak\n.{PROJECT_FILE}.tmp\n"),
+        format!("# GOLEM time tracking is personal.\n{PROJECT_FILE}\n{PROJECT_FILE}.bak\n.{PROJECT_FILE}.tmp\n"),
     );
 }
 
@@ -461,9 +461,18 @@ pub(crate) fn replace_project_stats(
     submit(app, changes);
 }
 
+/// First instant of the local day. Some zones skip midnight on a DST change, so the next hours are tried.
 fn local_day_start(date: chrono::NaiveDate) -> Option<chrono::DateTime<chrono::Local>> {
-    date.and_hms_opt(0, 0, 0)
-        .and_then(|dt| dt.and_local_timezone(chrono::Local).earliest())
+    (0..4).find_map(|h| {
+        date.and_hms_opt(h, 0, 0)
+            .and_then(|dt| dt.and_local_timezone(chrono::Local).earliest())
+    })
+}
+
+/// End of a session, or None when a corrupt length would overflow the calendar.
+fn session_end(start: chrono::DateTime<chrono::Local>, seconds: u64) -> Option<chrono::DateTime<chrono::Local>> {
+    let seconds = i64::try_from(seconds).ok()?;
+    Duration::try_seconds(seconds).and_then(|d| start.checked_add_signed(d))
 }
 
 fn overlap_seconds(
@@ -552,29 +561,33 @@ pub fn merge_project_stats(app: &AppHandle, from_id: &str, from_root: &Path, int
         return;
     }
     let dir = crate::workspace::active_workspace_dir(app);
-    let stored = if from_root.is_dir() {
-        read_project_file(from_root, from_id)
-    } else {
-        ProjectTimeFile::empty(from_id)
-    };
-    let had_history = !stored.is_empty();
-    let moved = Change {
-        sessions: stored.sessions,
-        daily: stored.daily,
-        ..Change::new(into_id)
-    };
-    let queued = update_pending(&dir, |pending| {
-        for change in pending.changes.iter_mut().filter(|c| c.project_id == from_id) {
-            change.project_id = into_id.to_string();
+    {
+        // Held so a flush cannot deliver into the folder's file between the read and the removal.
+        let _guard = FLUSH_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let stored = if from_root.is_dir() {
+            read_project_file(from_root, from_id)
+        } else {
+            ProjectTimeFile::empty(from_id)
+        };
+        let had_history = !stored.is_empty();
+        let moved = Change {
+            sessions: stored.sessions,
+            daily: stored.daily,
+            ..Change::new(into_id)
+        };
+        let queued = update_pending(&dir, |pending| {
+            for change in pending.changes.iter_mut().filter(|c| c.project_id == from_id) {
+                change.project_id = into_id.to_string();
+            }
+            if !moved.sessions.is_empty() || !moved.daily.is_empty() {
+                pending.changes.push(moved);
+            }
+        });
+        if queued && had_history {
+            let file = project_file_path(from_root);
+            let _ = std::fs::remove_file(persist::backup_path(&file));
+            let _ = std::fs::remove_file(file);
         }
-        if !moved.sessions.is_empty() || !moved.daily.is_empty() {
-            pending.changes.push(moved);
-        }
-    });
-    if queued && had_history {
-        let file = project_file_path(from_root);
-        let _ = std::fs::remove_file(persist::backup_path(&file));
-        let _ = std::fs::remove_file(file);
     }
     flush_pending_in(&dir, &crate::projects::read_projects(app));
 }
@@ -653,7 +666,9 @@ pub async fn get_activity(app: AppHandle, range: String) -> Vec<(String, u64)> {
                     else {
                         continue;
                     };
-                    let end = start + Duration::seconds(s.seconds as i64);
+                    let Some(end) = session_end(start, s.seconds) else {
+                        continue;
+                    };
                     if end <= day_start || start >= day_end {
                         continue;
                     }
@@ -760,7 +775,7 @@ pub struct ProjectTimeSessions {
 
 fn time_sessions_in(dir: &Path, projects: &[Project], project_path: &str) -> ProjectTimeSessions {
     let wanted = crate::projects::native_path(project_path);
-    let file = match projects.iter().find(|p| !p.missing && Path::new(&p.path) == Path::new(&wanted)) {
+    let file = match projects.iter().find(|p| !p.missing && crate::projects::same_path(&p.path, &wanted)) {
         Some(p) => project_history(dir, reachable_root(projects, &p.id), &p.id),
         // A folder GodotHub does not list (a worktree, say) still keeps its own file.
         None => persist::read_json_opt::<ProjectTimeFile>(&project_file_path(Path::new(&wanted))).unwrap_or_default(),
@@ -912,7 +927,9 @@ pub fn breakdown(
         else {
             continue;
         };
-        let end = start + Duration::seconds(s.seconds as i64);
+        let Some(end) = session_end(start, s.seconds) else {
+            continue;
+        };
         today_secs += overlap_seconds(start, end, today_start, day_end);
         week_secs += overlap_seconds(start, end, week_start, day_end);
     }
@@ -997,6 +1014,14 @@ mod storage_tests {
         fn pending(&self) -> PendingStore {
             persist::load_json(&pending_path(&self.dir())).value
         }
+    }
+
+    #[test]
+    fn a_corrupt_session_length_does_not_panic() {
+        let now = chrono::Local::now();
+        assert!(session_end(now, u64::MAX).is_none());
+        assert!(session_end(now, i64::MAX as u64).is_none());
+        assert_eq!(session_end(now, 60), Some(now + Duration::seconds(60)));
     }
 
     fn sandbox(name: &str) -> Sandbox {
@@ -1282,11 +1307,11 @@ mod storage_tests {
         sb.register(&[("game", &game)]);
         record_session(&sb.app, "game", hour_ago(), 80);
         let ws = crate::workspace::read_state(&sb.app).workspaces.into_iter().next().unwrap();
-        let backup = crate::backup::build_workspace_backup_in(&sb.dir(), &ws);
+        let backup = crate::backup::build_workspace_backup_in(&sb.dir(), &ws).unwrap();
         assert_eq!(serde_json::to_value(&backup).unwrap()["time_stats"]["daily"]["game"].as_object().map(|d| d.values().filter_map(|v| v.as_u64()).sum::<u64>()), Some(80));
 
         record_session(&sb.app, "game", hour_ago(), 15);
-        crate::backup::apply_workspace_backup_in(&sb.dir(), backup).unwrap();
+        crate::backup::apply_workspace_backup_in(&sb.dir(), backup, true).unwrap();
         assert_eq!(stored(&game).unwrap().total_seconds(), 80);
     }
 

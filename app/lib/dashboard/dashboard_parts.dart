@@ -576,7 +576,7 @@ class _DashKpiCardState extends State<DashKpiCard> {
     final clickable = widget.onPressed != null;
     final sub = widget.sub;
     final subColor = sub != null
-        ? (widget.subDown ? theme.danger : theme.mint)
+        ? (widget.subDown ? theme.dangerText : theme.mintText)
         : (hovered ? theme.muted : theme.muted.withValues(alpha: 0.4));
     final iconRotation = hovered ? 0.0 : -6 * math.pi / 180;
     final motion = GhMotion.of(context);
@@ -653,10 +653,7 @@ class _DashKpiCardState extends State<DashKpiCard> {
                   child: Container(
                     width: theme.space(9),
                     height: theme.space(1),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(999),
-                      color: theme.accent,
-                    ),
+                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(999), color: theme.accent),
                   ),
                 ),
                 const Spacer(),

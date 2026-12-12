@@ -7,6 +7,7 @@ import 'package:godothub/design/design.dart';
 import 'package:godothub/modals/bulk_tag_modal.dart';
 import 'package:godothub/modals/category_manager_modal.dart';
 import 'package:godothub/modals/create_workspace_modal.dart';
+import 'package:godothub/modals/tag_manager_modal.dart';
 import 'package:godothub/modals/workspace_edit_modal.dart';
 import 'package:godothub/src/rust/api/types.dart';
 import 'package:godothub/ui/core/button.dart';
@@ -184,6 +185,68 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('bulk-tags-done')));
     await tester.pumpAndSettle();
     expect(closed, 1);
+  });
+
+  testWidgets('bulk tags matches case-insensitively and keeps the typed tag when saving fails', (tester) async {
+    var fail = false;
+    final saved = <List<String>>[];
+    await open(
+      tester,
+      (close) => BulkTagModal(
+        projects: [project('a', 'Alpha', tags: ['Fun']), project('b', 'Beta')],
+        onClose: close,
+        onApplied: () {},
+        saveTags: (id, path, tags) async {
+          if (fail) throw StateError('disk full');
+          saved.add(tags);
+          return project(id, id, tags: tags);
+        },
+      ),
+    );
+    final input = find.byType(TextField);
+    await tester.enterText(input, 'fun');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('bulk-tags-add')));
+    await tester.pumpAndSettle();
+    expect(saved, [
+      ['Fun'],
+      ['fun'],
+    ]);
+    expect(tester.widget<TextField>(input).controller!.text, '');
+
+    fail = true;
+    await tester.enterText(input, 'extra');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('bulk-tags-add')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(input).controller!.text, 'extra');
+    await tester.pump(const Duration(seconds: 12));
+  });
+
+  testWidgets('tag manager saves text left in the new tag field and rejects commas', (tester) async {
+    List<String>? saved;
+    final tagged = project('p1', 'Demo', tags: ['alpha']);
+    await open(
+      tester,
+      (close) => TagManagerModal(
+        project: tagged,
+        onClose: close,
+        onSaved: (_) {},
+        saveTags: (id, path, tags) async {
+          saved = tags;
+          return tagged;
+        },
+      ),
+    );
+    await tester.enterText(find.byType(TextField).first, 'a,b');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.text(ghTr('settings:tag_no_comma')), findsOneWidget);
+    expect(saved, isNull);
+    await tester.enterText(find.byType(TextField).first, 'beta');
+    await tester.tap(find.byKey(const ValueKey('tag-manager-save')));
+    await tester.pumpAndSettle();
+    expect(saved, ['alpha', 'beta']);
   });
 
   testWidgets('edit workspace shows Delete as destructive and still confirms', (tester) async {

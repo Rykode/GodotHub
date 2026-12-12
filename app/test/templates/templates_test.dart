@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:godothub/design/design.dart';
 import 'package:godothub/logic/settings_copy.dart';
@@ -236,8 +237,10 @@ void main() {
     final label = ghTr('delete_template', args: {'name': 'Arena'});
     final opacity = find.ancestor(of: find.bySemanticsLabel(label), matching: find.byType(AnimatedOpacity)).first;
     expect(tester.widget<AnimatedOpacity>(opacity).opacity, 0);
-    final focus = find.descendant(of: find.bySemanticsLabel(label), matching: find.byType(Focus)).first;
-    Focus.of(tester.element(focus)).requestFocus();
+    for (var i = 0; i < 12 && tester.widget<AnimatedOpacity>(opacity).opacity != 1; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await base.settle(tester, 2);
+    }
     await base.settle(tester, 3);
     expect(tester.widget<AnimatedOpacity>(opacity).opacity, 1);
   });

@@ -69,7 +69,7 @@ class _GhOpenButtonState extends State<GhOpenButton> {
     final disabled = widget.disabled;
     final mainRadius = BorderRadiusDirectional.horizontal(
       start: Radius.circular(theme.radiusDropdown),
-      end: const Radius.circular(4),
+      end: Radius.circular(theme.radiusSm),
     ).resolve(Directionality.of(context));
     final tooltip = disabled ? widget.disabledReason : (_console ? tr.open_with_console : widget.label);
     Widget main = GhPressable(
@@ -83,7 +83,7 @@ class _GhOpenButtonState extends State<GhOpenButton> {
       rippleColor: theme.onAccent,
       builder: (context, states) {
         final hover = states.active;
-        final foreground = disabled ? theme.muted.withValues(alpha: 0.4) : theme.onAccent;
+        final foreground = disabled ? theme.mutedText(0.4) : theme.onAccent;
         return GhAnimatedBox(
           height: height,
           padding: EdgeInsets.symmetric(horizontal: theme.space(compact ? 3 : widget.paddingX)),
@@ -120,7 +120,7 @@ class _GhOpenButtonState extends State<GhOpenButton> {
             onPressed: disabled ? null : () => setState(() => _console = !_console),
             toggled: _console,
             semanticLabel: tr.open_with_console,
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(theme.radiusSm),
             builder: (context, states) {
               final hover = states.active;
               return GhAnimatedBox(
@@ -129,7 +129,7 @@ class _GhOpenButtonState extends State<GhOpenButton> {
                 padding: compact ? null : EdgeInsets.all(theme.space(2.5)),
                 alignment: Alignment.center,
                 color: _console ? theme.raised : theme.overlay,
-                borderRadius: BorderRadius.circular(4),
+                borderRadius: BorderRadius.circular(theme.radiusSm),
                 border: Border.all(
                   color: _console ? theme.mint : (hover ? theme.mint.withValues(alpha: 0.5) : theme.outline.withValues(alpha: 0.5)),
                 ),
@@ -150,7 +150,7 @@ class _GhOpenButtonState extends State<GhOpenButton> {
         items: widget.items,
         trigger: (context, open, toggle) {
           final radius = BorderRadiusDirectional.horizontal(
-            start: const Radius.circular(4),
+            start: Radius.circular(theme.radiusSm),
             end: Radius.circular(theme.radiusDropdown),
           ).resolve(Directionality.of(context));
           return GhPressable(
@@ -161,9 +161,9 @@ class _GhOpenButtonState extends State<GhOpenButton> {
             builder: (context, states) {
               final hover = states.active;
               return GhAnimatedBox(
-                width: compact ? theme.space(8) : null,
+                width: compact ? theme.space(9) : null,
                 height: height,
-                padding: compact ? null : const EdgeInsets.symmetric(horizontal: 7),
+                padding: compact ? null : EdgeInsets.symmetric(horizontal: theme.space(2.5)),
                 alignment: Alignment.center,
                 color: open || hover ? theme.raised : theme.overlay,
                 borderRadius: radius,

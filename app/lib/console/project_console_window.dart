@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../api/api.dart';
 import '../api/events.dart';
 import '../api/exports.dart';
 import '../api/projects.dart';
@@ -13,6 +14,7 @@ import '../design/design.dart';
 import '../logic/ansi.dart';
 import '../logic/console_log.dart';
 import '../logic/format_bytes.dart';
+import '../logic/friendly_error.dart';
 import '../logic/running_projects.dart';
 import '../src/rust/api/types.dart';
 import '../src/ui_prefs.dart';
@@ -175,7 +177,10 @@ class _ProjectConsoleWindowState extends ConsumerState<ProjectConsoleWindow> {
   bool _minimized = false;
   bool _fullscreen = true;
   String? _activeId;
-  Offset? _pillPos;
+  final ValueNotifier<Offset?> _pillPos = ValueNotifier<Offset?>(null);
+  List<ConsoleLine>? _annotatedFrom;
+  List<ConsoleEntry> _entries = const [];
+  Map<ConsoleLevel, int> _counts = const {};
   Size _frame = Size.zero;
   Timer? _poll;
   (bool, bool, String?) _pollKey = (false, false, null);
@@ -197,7 +202,7 @@ class _ProjectConsoleWindowState extends ConsumerState<ProjectConsoleWindow> {
       final raw = _prefs.getItem(consolePillStorageKey);
       final parsed = raw == null ? null : jsonDecode(raw);
       if (parsed is Map && parsed['x'] is num && parsed['y'] is num) {
-        _pillPos = Offset((parsed['x'] as num).toDouble(), (parsed['y'] as num).toDouble());
+        _pillPos.value = Offset((parsed['x'] as num).toDouble(), (parsed['y'] as num).toDouble());
       }
     } catch (_) {}
     _scroll.addListener(_onScroll);
@@ -245,6 +250,7 @@ class _ProjectConsoleWindowState extends ConsumerState<ProjectConsoleWindow> {
   @override
   void dispose() {
     _poll?.cancel();
+    _pillPos.dispose();
     for (final s in _subscriptions) {
       s.cancel();
     }
@@ -367,10 +373,19 @@ class _ProjectConsoleWindowState extends ConsumerState<ProjectConsoleWindow> {
     } catch (_) {
       // One failed poll is usually transient; only give up after several in a row.
       if (++_pollFailures >= _maxPollFailures && mounted && _activeId == id) {
-        _patch(id, (s) => s.copyWith(running: false, done: true));
+        _pollFailures = 0;
+        if (!await _stillRunning(id) && mounted) _patch(id, (s) => s.copyWith(running: false, done: true));
       }
     } finally {
       _fetching = false;
+    }
+  }
+
+  Future<bool> _stillRunning(String id) async {
+    try {
+      return (await Api.listRunningProjects()).any((p) => p.id == id);
+    } catch (_) {
+      return false;
     }
   }
 
@@ -392,7 +407,7 @@ class _ProjectConsoleWindowState extends ConsumerState<ProjectConsoleWindow> {
     if (id == null) return;
     _pinToBottom();
     _patch(id, (s) => s.copyWith(lines: const []));
-    ProjectsApi.clearConsole(id).catchError((Object error) => ghToasts.pushToast(GhToastType.error, '$error'));
+    ProjectsApi.clearConsole(id).catchError((Object error) => ghToasts.pushToast(GhToastType.error, friendlyError(error)));
   }
 
   void _stop() {
@@ -403,7 +418,7 @@ class _ProjectConsoleWindowState extends ConsumerState<ProjectConsoleWindow> {
         : id.startsWith(toolConsolePrefix)
         ? ExportsApi.stopTool(id)
         : ProjectsApi.stop(id);
-    action.catchError((Object error) => ghToasts.pushToast(GhToastType.error, '$error'));
+    action.catchError((Object error) => ghToasts.pushToast(GhToastType.error, friendlyError(error)));
   }
 
   Size get _pillSize => (_pillKey.currentContext?.findRenderObject() as RenderBox?)?.size ?? Size.zero;
@@ -413,11 +428,12 @@ class _ProjectConsoleWindowState extends ConsumerState<ProjectConsoleWindow> {
     final wrap = context.findRenderObject() as RenderBox?;
     if (box == null || wrap == null) return;
     final origin = wrap.globalToLocal(box.localToGlobal(Offset.zero));
-    setState(() => _pillPos = origin);
+    _pillPos.value = origin;
     _dragPointer = event.pointer;
     _dragOffset = wrap.globalToLocal(event.position) - origin;
     _dragStart = event.position;
     _dragMoved = false;
+    setState(() {});
   }
 
   void _pillMove(PointerMoveEvent event) {
@@ -425,7 +441,7 @@ class _ProjectConsoleWindowState extends ConsumerState<ProjectConsoleWindow> {
     if (_dragPointer != event.pointer || wrap == null) return;
     final delta = event.position - _dragStart;
     if (!_dragMoved && delta.dx.abs() + delta.dy.abs() > 4) _dragMoved = true;
-    setState(() => _pillPos = clampConsolePill(wrap.globalToLocal(event.position) - _dragOffset, _frame, _pillSize));
+    _pillPos.value = clampConsolePill(wrap.globalToLocal(event.position) - _dragOffset, _frame, _pillSize);
   }
 
   void _pillUp(PointerEvent event) {
@@ -438,13 +454,14 @@ class _ProjectConsoleWindowState extends ConsumerState<ProjectConsoleWindow> {
       });
       return;
     }
-    final pos = _pillPos;
+    final pos = _pillPos.value;
     if (pos == null) return;
     final snapped = snapConsolePill(pos, _frame, _pillSize);
     try {
       _prefs.setItem(consolePillStorageKey, jsonEncode({'x': snapped.dx, 'y': snapped.dy}));
     } catch (_) {}
-    setState(() => _pillPos = snapped);
+    _pillPos.value = snapped;
+    setState(() {});
   }
 
   String _exitLabel(ConsoleTabState? state) {
@@ -796,7 +813,8 @@ class _ProjectConsoleWindowState extends ConsumerState<ProjectConsoleWindow> {
                     if (run.status == 'succeeded')
                       GhOutlineAction(
                         onPressed: () =>
-                            ExportsApi.openFolder(run.id).catchError((Object error) => ghToasts.pushToast(GhToastType.error, '$error')),
+                            ExportsApi.openFolder(run.id)
+                                .catchError((Object error) => ghToasts.pushToast(GhToastType.error, friendlyError(error))),
                         icon: GhIcons.folder,
                         label: ghTr('build_export.open_folder'),
                       ),
@@ -973,10 +991,15 @@ class _ProjectConsoleWindowState extends ConsumerState<ProjectConsoleWindow> {
     if (settings != null && settings.builtinConsole) _restoreRunning();
     final state = _states[_activeId];
     final lines = state?.lines ?? const <ConsoleLine>[];
-    final entries = annotateConsoleLines(
-      lines.length > consoleMaxRenderedLines ? lines.sublist(lines.length - consoleMaxRenderedLines) : lines,
-    );
-    final counts = countConsoleLevels(entries);
+    if (_open && !identical(lines, _annotatedFrom)) {
+      _annotatedFrom = lines;
+      _entries = annotateConsoleLines(
+        lines.length > consoleMaxRenderedLines ? lines.sublist(lines.length - consoleMaxRenderedLines) : lines,
+      );
+      _counts = countConsoleLevels(_entries);
+    }
+    final entries = _entries;
+    final counts = _counts;
     if (_pinned) _stick();
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1001,19 +1024,24 @@ class _ProjectConsoleWindowState extends ConsumerState<ProjectConsoleWindow> {
           );
         }
         final pill = _pill(theme, state, counts);
-        final pos = _pillPos;
-        if (pos == null || _frame.width <= 0) {
-          return Align(
-            alignment: AlignmentDirectional.bottomEnd,
-            child: Padding(
-              padding: EdgeInsetsDirectional.only(end: theme.space(3), bottom: theme.space(3)),
-              child: pill,
-            ),
-          );
-        }
-        final clamped = clampConsolePill(pos, _frame, _pillSize);
-        return Stack(
-          children: [Positioned(left: clamped.dx, top: clamped.dy, child: pill)],
+        return ValueListenableBuilder<Offset?>(
+          valueListenable: _pillPos,
+          child: pill,
+          builder: (context, pos, pill) {
+            if (pos == null || _frame.width <= 0) {
+              return Align(
+                alignment: AlignmentDirectional.bottomEnd,
+                child: Padding(
+                  padding: EdgeInsetsDirectional.only(end: theme.space(3), bottom: theme.space(3)),
+                  child: pill,
+                ),
+              );
+            }
+            final clamped = clampConsolePill(pos, _frame, _pillSize);
+            return Stack(
+              children: [Positioned(left: clamped.dx, top: clamped.dy, child: pill!)],
+            );
+          },
         );
       },
     );

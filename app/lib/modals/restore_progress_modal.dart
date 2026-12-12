@@ -135,7 +135,7 @@ class _RestoreProgressModalState extends State<RestoreProgressModal> {
       icon: icon,
       title: _phase == RestorePhase.done ? _ts('restore_modal_done_title') : _ts('restore_modal_title'),
       maxWidth: GhModalWidth.md,
-      onClose: _phase == RestorePhase.fetching || _phase == RestorePhase.applying ? null : widget.onClose,
+      onClose: _phase == RestorePhase.preview || _phase == RestorePhase.error ? widget.onClose : null,
       showClose: _phase == RestorePhase.preview || _phase == RestorePhase.error,
       footer: footer,
       child: Padding(padding: EdgeInsets.fromLTRB(theme.space(6), 0, theme.space(6), theme.space(6)), child: _body(theme)),
@@ -211,10 +211,13 @@ class _RestoreProgressModalState extends State<RestoreProgressModal> {
                 decoration: BoxDecoration(color: theme.mint.withValues(alpha: 0.15), shape: BoxShape.circle),
                 child: GhIcon(GhIcons.check, size: theme.space(5), color: theme.mint),
               ),
-              Text(
-                _ts('restore_modal_done_hint'),
-                textAlign: TextAlign.center,
-                style: theme.text(size: GhTextSize.sm, color: theme.muted),
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  _ts('restore_modal_done_hint'),
+                  textAlign: TextAlign.center,
+                  style: theme.text(size: GhTextSize.sm, color: theme.muted),
+                ),
               ),
             ],
           ),

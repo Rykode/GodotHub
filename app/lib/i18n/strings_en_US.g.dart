@@ -92,6 +92,9 @@ class Translations$changelog$en_US {
 
 	/// en-US: 'Couldn't load the changelog'
 	String get changelog_load_failed => 'Couldn\'t load the changelog';
+
+	/// en-US: 'Moved to Flutter'
+	String get migration_title => 'Moved to Flutter';
 }
 
 // Path: common
@@ -464,6 +467,9 @@ class Translations$common$en_US {
 
 	/// en-US: 'No version selected'
 	String get no_version_selected => 'No version selected';
+
+	/// en-US: 'Godot {{version}} is not installed'
+	String get version_not_installed => 'Godot {{version}} is not installed';
 
 	/// en-US: 'Open with Console'
 	String get open_with_console => 'Open with Console';
@@ -1172,6 +1178,21 @@ class Translations$common$en_US {
 
 	/// en-US: 'Page {{page}} of {{total}}'
 	String get asset_page_x_of_y => 'Page {{page}} of {{total}}';
+
+	/// en-US: 'Official'
+	String get asset_support_official => 'Official';
+
+	/// en-US: 'Featured'
+	String get asset_support_featured => 'Featured';
+
+	/// en-US: 'Community'
+	String get asset_support_community => 'Community';
+
+	/// en-US: 'Testing'
+	String get asset_support_testing => 'Testing';
+
+	/// en-US: 'Another install is still running'
+	String get asset_install_busy => 'Another install is still running';
 
 	/// en-US: '(one) {Template} (other) {Templates}'
 	String template_your_templates({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(count,
@@ -3118,6 +3139,312 @@ class Translations$common$en_US {
 
 	/// en-US: 'Drag to resize columns'
 	String get kanban_resize_columns => 'Drag to resize columns';
+
+	/// en-US: 'Show GOLEM'
+	String get tray_show => 'Show GOLEM';
+
+	/// en-US: 'Open Recent'
+	String get tray_recent => 'Open Recent';
+
+	/// en-US: 'No recent projects'
+	String get tray_no_recent => 'No recent projects';
+
+	/// en-US: 'Quit'
+	String get tray_quit => 'Quit';
+
+	/// en-US: 'The Menu'
+	String get sidebar_menu_title => 'The Menu';
+
+	/// en-US: 'Dismiss survey'
+	String get dismiss_survey => 'Dismiss survey';
+
+	/// en-US: 'Dismiss GOLEM announcement'
+	String get dismiss_announcement => 'Dismiss GOLEM announcement';
+
+	/// en-US: 'Saturation and brightness'
+	String get color_picker_saturation_value => 'Saturation and brightness';
+
+	/// en-US: 'Hue'
+	String get color_picker_hue => 'Hue';
+
+	/// en-US: 'Color {{hex}}'
+	String get color_hex_label => 'Color {{hex}}';
+
+	/// en-US: 'briefcase'
+	String get workspace_icon_briefcase => 'briefcase';
+
+	/// en-US: 'house'
+	String get workspace_icon_house => 'house';
+
+	/// en-US: 'user'
+	String get workspace_icon_user => 'user';
+
+	/// en-US: 'code'
+	String get workspace_icon_code => 'code';
+
+	/// en-US: 'gamepad'
+	String get workspace_icon_gamepad => 'gamepad';
+
+	/// en-US: 'palette'
+	String get workspace_icon_palette => 'palette';
+
+	/// en-US: 'graduation cap'
+	String get workspace_icon_graduation_cap => 'graduation cap';
+
+	/// en-US: 'rocket'
+	String get workspace_icon_rocket => 'rocket';
+
+	/// en-US: 'flask'
+	String get workspace_icon_flask => 'flask';
+
+	/// en-US: 'heart'
+	String get workspace_icon_heart => 'heart';
+
+	/// en-US: 'dumbbell'
+	String get workspace_icon_dumbbell => 'dumbbell';
+
+	/// en-US: 'book'
+	String get workspace_icon_book => 'book';
+
+	/// en-US: 'star'
+	String get workspace_icon_star => 'star';
+
+	/// en-US: 'bell'
+	String get workspace_icon_bell => 'bell';
+
+	/// en-US: 'pin'
+	String get workspace_icon_pin => 'pin';
+
+	/// en-US: 'lock'
+	String get workspace_icon_lock => 'lock';
+
+	/// en-US: 'eye'
+	String get workspace_icon_eye => 'eye';
+
+	/// en-US: 'key'
+	String get workspace_icon_key => 'key';
+
+	/// en-US: 'shield'
+	String get workspace_icon_shield => 'shield';
+
+	/// en-US: 'flag'
+	String get workspace_icon_flag => 'flag';
+
+	/// en-US: 'lightbulb'
+	String get workspace_icon_lightbulb => 'lightbulb';
+
+	/// en-US: 'gift'
+	String get workspace_icon_gift => 'gift';
+
+	/// en-US: 'calendar'
+	String get workspace_icon_calendar => 'calendar';
+
+	/// en-US: 'chart bar'
+	String get workspace_icon_chart_bar => 'chart bar';
+
+	/// en-US: 'wallet'
+	String get workspace_icon_wallet => 'wallet';
+
+	/// en-US: 'cart'
+	String get workspace_icon_cart => 'cart';
+
+	/// en-US: 'store'
+	String get workspace_icon_store => 'store';
+
+	/// en-US: 'target'
+	String get workspace_icon_target => 'target';
+
+	/// en-US: 'trophy'
+	String get workspace_icon_trophy => 'trophy';
+
+	/// en-US: 'medal'
+	String get workspace_icon_medal => 'medal';
+
+	/// en-US: 'crown'
+	String get workspace_icon_crown => 'crown';
+
+	/// en-US: 'book open'
+	String get workspace_icon_book_open => 'book open';
+
+	/// en-US: 'pencil'
+	String get workspace_icon_pencil => 'pencil';
+
+	/// en-US: 'clock'
+	String get workspace_icon_clock => 'clock';
+
+	/// en-US: 'stopwatch'
+	String get workspace_icon_stopwatch => 'stopwatch';
+
+	/// en-US: 'terminal'
+	String get workspace_icon_terminal => 'terminal';
+
+	/// en-US: 'git branch'
+	String get workspace_icon_git_branch => 'git branch';
+
+	/// en-US: 'bug'
+	String get workspace_icon_bug => 'bug';
+
+	/// en-US: 'gear'
+	String get workspace_icon_gear => 'gear';
+
+	/// en-US: 'monitor'
+	String get workspace_icon_monitor => 'monitor';
+
+	/// en-US: 'hard drive'
+	String get workspace_icon_hard_drive => 'hard drive';
+
+	/// en-US: 'laptop'
+	String get workspace_icon_laptop => 'laptop';
+
+	/// en-US: 'phone'
+	String get workspace_icon_phone => 'phone';
+
+	/// en-US: 'chip'
+	String get workspace_icon_chip => 'chip';
+
+	/// en-US: 'database'
+	String get workspace_icon_database => 'database';
+
+	/// en-US: 'server'
+	String get workspace_icon_server => 'server';
+
+	/// en-US: 'cloud'
+	String get workspace_icon_cloud => 'cloud';
+
+	/// en-US: 'globe'
+	String get workspace_icon_globe => 'globe';
+
+	/// en-US: 'robot'
+	String get workspace_icon_robot => 'robot';
+
+	/// en-US: 'puzzle'
+	String get workspace_icon_puzzle => 'puzzle';
+
+	/// en-US: 'cube'
+	String get workspace_icon_cube => 'cube';
+
+	/// en-US: 'plug'
+	String get workspace_icon_plug => 'plug';
+
+	/// en-US: 'wrench'
+	String get workspace_icon_wrench => 'wrench';
+
+	/// en-US: 'hammer'
+	String get workspace_icon_hammer => 'hammer';
+
+	/// en-US: 'camera'
+	String get workspace_icon_camera => 'camera';
+
+	/// en-US: 'music'
+	String get workspace_icon_music => 'music';
+
+	/// en-US: 'film'
+	String get workspace_icon_film => 'film';
+
+	/// en-US: 'paintbrush'
+	String get workspace_icon_paintbrush => 'paintbrush';
+
+	/// en-US: 'mic'
+	String get workspace_icon_mic => 'mic';
+
+	/// en-US: 'headphones'
+	String get workspace_icon_headphones => 'headphones';
+
+	/// en-US: 'image'
+	String get workspace_icon_image => 'image';
+
+	/// en-US: 'scissors'
+	String get workspace_icon_scissors => 'scissors';
+
+	/// en-US: 'wand'
+	String get workspace_icon_wand => 'wand';
+
+	/// en-US: 'leaf'
+	String get workspace_icon_leaf => 'leaf';
+
+	/// en-US: 'tree'
+	String get workspace_icon_tree => 'tree';
+
+	/// en-US: 'mountain'
+	String get workspace_icon_mountain => 'mountain';
+
+	/// en-US: 'paw'
+	String get workspace_icon_paw => 'paw';
+
+	/// en-US: 'fish'
+	String get workspace_icon_fish => 'fish';
+
+	/// en-US: 'flower'
+	String get workspace_icon_flower => 'flower';
+
+	/// en-US: 'snowflake'
+	String get workspace_icon_snowflake => 'snowflake';
+
+	/// en-US: 'droplet'
+	String get workspace_icon_droplet => 'droplet';
+
+	/// en-US: 'bolt'
+	String get workspace_icon_bolt => 'bolt';
+
+	/// en-US: 'flame'
+	String get workspace_icon_flame => 'flame';
+
+	/// en-US: 'sun'
+	String get workspace_icon_sun => 'sun';
+
+	/// en-US: 'moon'
+	String get workspace_icon_moon => 'moon';
+
+	/// en-US: 'plane'
+	String get workspace_icon_plane => 'plane';
+
+	/// en-US: 'ship'
+	String get workspace_icon_ship => 'ship';
+
+	/// en-US: 'car'
+	String get workspace_icon_car => 'car';
+
+	/// en-US: 'bike'
+	String get workspace_icon_bike => 'bike';
+
+	/// en-US: 'map pin'
+	String get workspace_icon_map_pin => 'map pin';
+
+	/// en-US: 'compass'
+	String get workspace_icon_compass => 'compass';
+
+	/// en-US: 'anchor'
+	String get workspace_icon_anchor => 'anchor';
+
+	/// en-US: 'tent'
+	String get workspace_icon_tent => 'tent';
+
+	/// en-US: 'umbrella'
+	String get workspace_icon_umbrella => 'umbrella';
+
+	/// en-US: 'coffee'
+	String get workspace_icon_coffee => 'coffee';
+
+	/// en-US: 'pizza'
+	String get workspace_icon_pizza => 'pizza';
+
+	/// en-US: 'dice'
+	String get workspace_icon_dice => 'dice';
+
+	/// en-US: 'ghost'
+	String get workspace_icon_ghost => 'ghost';
+
+	/// en-US: 'skull'
+	String get workspace_icon_skull => 'skull';
+
+	/// en-US: 'sword'
+	String get workspace_icon_sword => 'sword';
+
+	/// en-US: 'bomb'
+	String get workspace_icon_bomb => 'bomb';
+
+	/// en-US: 'magnet'
+	String get workspace_icon_magnet => 'magnet';
 }
 
 // Path: dashboard
@@ -3406,6 +3733,30 @@ class Translations$dashboard$en_US {
 
 	/// en-US: 'Peak'
 	String get dashboard_activity_peak => 'Peak';
+
+	/// en-US: 'KB'
+	String get unit_kb => 'KB';
+
+	/// en-US: 'MB'
+	String get unit_mb => 'MB';
+
+	/// en-US: 'GB'
+	String get unit_gb => 'GB';
+
+	/// en-US: 'h'
+	String get unit_h => 'h';
+
+	/// en-US: 'm'
+	String get unit_m => 'm';
+
+	/// en-US: 's'
+	String get unit_s => 's';
+
+	/// en-US: 'AM'
+	String get time_am => 'AM';
+
+	/// en-US: 'PM'
+	String get time_pm => 'PM';
 }
 
 // Path: git
@@ -4274,29 +4625,47 @@ class Translations$git$en_US {
 	/// en-US: 'Merge into previous'
 	String get split_merge_up => 'Merge into previous';
 
-	/// en-US: '{{count}} files'
-	String get split_files => '{{count}} files';
+	/// en-US: '(one) {${count} file} (other) {${count} files}'
+	String split_files({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(count,
+		one: '${count} file',
+		other: '${count} files',
+	);
 
 	/// en-US: '{{count}} more'
 	String get split_more => '{{count}} more';
 
-	/// en-US: 'Make {{count}} commits'
-	String get split_confirm => 'Make {{count}} commits';
+	/// en-US: '(one) {Make ${count} commit} (other) {Make ${count} commits}'
+	String split_confirm({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(count,
+		one: 'Make ${count} commit',
+		other: 'Make ${count} commits',
+	);
 
-	/// en-US: 'Made {{count}} commits.'
-	String get split_done => 'Made {{count}} commits.';
+	/// en-US: '(one) {Made ${count} commit.} (other) {Made ${count} commits.}'
+	String split_done({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(count,
+		one: 'Made ${count} commit.',
+		other: 'Made ${count} commits.',
+	);
 
-	/// en-US: '{{count}} partly staged files were left unstaged. Their changes are still in your working tree.'
-	String get split_left_unstaged => '{{count}} partly staged files were left unstaged. Their changes are still in your working tree.';
+	/// en-US: '(one) {${count} partly staged file was left unstaged. Its changes are still in your working tree.} (other) {${count} partly staged files were left unstaged. Their changes are still in your working tree.}'
+	String split_left_unstaged({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(count,
+		one: '${count} partly staged file was left unstaged. Its changes are still in your working tree.',
+		other: '${count} partly staged files were left unstaged. Their changes are still in your working tree.',
+	);
 
-	/// en-US: 'Stopped at "{{message}}": {{error}} Made {{count}} commits so far: {{landed}}. The rest is still in your working tree.'
-	String get split_stopped => 'Stopped at "{{message}}": {{error}} Made {{count}} commits so far: {{landed}}. The rest is still in your working tree.';
+	/// en-US: '(one) {Stopped at "{{message}}": {{error}} Made ${count} commit so far: {{landed}}. The rest is still in your working tree.} (other) {Stopped at "{{message}}": {{error}} Made ${count} commits so far: {{landed}}. The rest is still in your working tree.}'
+	String split_stopped({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(count,
+		one: 'Stopped at "{{message}}": {{error}} Made ${count} commit so far: {{landed}}. The rest is still in your working tree.',
+		other: 'Stopped at "{{message}}": {{error}} Made ${count} commits so far: {{landed}}. The rest is still in your working tree.',
+	);
 
 	/// en-US: 'Stopped at "{{message}}": {{error}} No commits were made, and your changes are untouched.'
 	String get split_stopped_none => 'Stopped at "{{message}}": {{error}} No commits were made, and your changes are untouched.';
 
-	/// en-US: '{{count}} group(s) had nothing real to commit (often only line endings) and were left alone.'
-	String get split_skipped_empty => '{{count}} group(s) had nothing real to commit (often only line endings) and were left alone.';
+	/// en-US: '(one) {${count} group had nothing real to commit (often only line endings) and was left alone.} (other) {${count} groups had nothing real to commit (often only line endings) and were left alone.}'
+	String split_skipped_empty({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(count,
+		one: '${count} group had nothing real to commit (often only line endings) and was left alone.',
+		other: '${count} groups had nothing real to commit (often only line endings) and were left alone.',
+	);
 
 	/// en-US: 'Open'
 	String get pr_state_open => 'Open';
@@ -4741,6 +5110,75 @@ class Translations$git$en_US {
 
 	/// en-US: '{{width}} x {{height}} pixels, {{size}}. Too large to preview here.'
 	String get asset_too_many_pixels => '{{width}} x {{height}} pixels, {{size}}. Too large to preview here.';
+
+	/// en-US: 'Pushing…'
+	String get pushing => 'Pushing…';
+
+	/// en-US: 'Pulling…'
+	String get pulling => 'Pulling…';
+
+	/// en-US: 'There is no current branch.'
+	String get no_current_branch => 'There is no current branch.';
+
+	/// en-US: 'No git remote is configured for this project'
+	String get no_remote_configured => 'No git remote is configured for this project';
+
+	/// en-US: 'Open in Godot'
+	String get worktree_open_editor => 'Open in Godot';
+
+	/// en-US: 'Showing the latest {{count}} commits'
+	String get history_capped => 'Showing the latest {{count}} commits';
+
+	/// en-US: 'Delete {{branch}}?'
+	String get delete_branch_title => 'Delete {{branch}}?';
+
+	/// en-US: 'The branch is removed from this repository. Commits that exist only on this branch can be lost.'
+	String get delete_branch_desc => 'The branch is removed from this repository. Commits that exist only on this branch can be lost.';
+
+	/// en-US: 'Drop {{stash}}?'
+	String get drop_stash_title => 'Drop {{stash}}?';
+
+	/// en-US: 'The stashed changes are deleted and cannot be brought back.'
+	String get drop_stash_desc => 'The stashed changes are deleted and cannot be brought back.';
+
+	/// en-US: 'Discard all changes?'
+	String get discard_all_confirm_title => 'Discard all changes?';
+
+	/// en-US: 'Your uncommitted changes are put in a stash first, so you can bring them back from the Branches tab.'
+	String get discard_all_confirm_desc => 'Your uncommitted changes are put in a stash first, so you can bring them back from the Branches tab.';
+
+	/// en-US: 'Add a remote to sync this repository.'
+	String get sync_no_remote => 'Add a remote to sync this repository.';
+
+	/// en-US: 'Sync needs a branch, but HEAD is detached.'
+	String get sync_detached => 'Sync needs a branch, but HEAD is detached.';
+
+	/// en-US: 'Clear the filter to stage or unstage everything'
+	String get group_action_filtered => 'Clear the filter to stage or unstage everything';
+
+	/// en-US: 'There are no changes to commit'
+	String get commit_nothing => 'There are no changes to commit';
+
+	/// en-US: 'All conflicts are resolved. Commit to finish the merge.'
+	String get merge_resolved_hint => 'All conflicts are resolved. Commit to finish the merge.';
+
+	/// en-US: 'Conflict markers are still in the file'
+	String get markers_left_title => 'Conflict markers are still in the file';
+
+	/// en-US: '{{file}} still has conflict markers (<<<<<<< or >>>>>>>). Mark it as resolved anyway?'
+	String get markers_left_desc => '{{file}} still has conflict markers (<<<<<<< or >>>>>>>). Mark it as resolved anyway?';
+
+	/// en-US: 'Mark as resolved'
+	String get markers_left_confirm => 'Mark as resolved';
+
+	/// en-US: 'Another git operation is still running. Try again in a moment.'
+	String get operation_busy => 'Another git operation is still running. Try again in a moment.';
+
+	/// en-US: 'The changes that were not committed at the time could not be put back. They are still saved as snapshot {{id}}.'
+	String get snapshot_rollback_dirty_kept => 'The changes that were not committed at the time could not be put back. They are still saved as snapshot {{id}}.';
+
+	/// en-US: 'The branch has moved since the snapshot, so the restored files show as changes against it. Review them before committing.'
+	String get snapshot_rollback_moved => 'The branch has moved since the snapshot, so the restored files show as changes against it. Review them before committing.';
 }
 
 // Path: nav
@@ -5423,6 +5861,15 @@ class Translations$settings$en_US {
 	/// en-US: 'Delete leftover export templates'
 	String get confirm_export_templates_orphan_delete => 'Delete leftover export templates';
 
+	/// en-US: 'Delete a Git branch'
+	String get confirm_git_branch_delete => 'Delete a Git branch';
+
+	/// en-US: 'Drop a Git stash'
+	String get confirm_git_stash_drop => 'Drop a Git stash';
+
+	/// en-US: 'Discard all changes'
+	String get confirm_git_discard_all => 'Discard all changes';
+
 	/// en-US: 'Animation intensity'
 	String get animation_intensity_label => 'Animation intensity';
 
@@ -6028,6 +6475,63 @@ class Translations$settings$en_US {
 
 	/// en-US: 'Accounts'
 	String get git_accounts_title => 'Accounts';
+
+	/// en-US: 'Download'
+	String get launch_error_download => 'Download';
+
+	/// en-US: 'Tags cannot contain commas.'
+	String get tag_no_comma => 'Tags cannot contain commas.';
+
+	/// en-US: 'Replace current data?'
+	String get data_import_confirm_title => 'Replace current data?';
+
+	/// en-US: 'Importing replaces your current settings with the ones in this file.'
+	String get data_import_settings_confirm => 'Importing replaces your current settings with the ones in this file.';
+
+	/// en-US: 'Restoring replaces this workspace's settings, projects and categories with the backup.'
+	String get data_import_workspace_confirm => 'Restoring replaces this workspace\'s settings, projects and categories with the backup.';
+
+	/// en-US: 'Restoring replaces all settings, workspaces, projects and categories with the backup. Workspaces that are not in the backup are removed.'
+	String get data_import_app_confirm => 'Restoring replaces all settings, workspaces, projects and categories with the backup. Workspaces that are not in the backup are removed.';
+
+	/// en-US: 'Importing…'
+	String get importing => 'Importing…';
+
+	/// en-US: 'Disconnect this account?'
+	String get git_disconnect_confirm_title => 'Disconnect this account?';
+
+	/// en-US: 'You will need to sign in again before you can push or pull with it.'
+	String get git_disconnect_confirm_desc => 'You will need to sign in again before you can push or pull with it.';
+
+	/// en-US: 'Remove this token?'
+	String get git_pat_remove_confirm_title => 'Remove this token?';
+
+	/// en-US: 'The saved token for {{host}} is deleted from this device.'
+	String get git_pat_remove_confirm_desc => 'The saved token for {{host}} is deleted from this device.';
+
+	/// en-US: 'The app could not restart, so the window style was left unchanged.'
+	String get os_decorations_relaunch_failed => 'The app could not restart, so the window style was left unchanged.';
+
+	/// en-US: 'App data was deleted, but the app could not restart. Close and reopen it to finish.'
+	String get app_data_deleted_restart_failed => 'App data was deleted, but the app could not restart. Close and reopen it to finish.';
+
+	/// en-US: 'Saved to {{path}}'
+	String get saved_to_path => 'Saved to {{path}}';
+
+	/// en-US: 'Could not create the remote repository'
+	String get create_remote_failed_title => 'Could not create the remote repository';
+
+	/// en-US: '"{{name}}" is reserved for the GOLEM command line tool.'
+	String get alias_name_reserved => '"{{name}}" is reserved for the GOLEM command line tool.';
+
+	/// en-US: 'Use a name without spaces or any of \ / : * ? " < > |.'
+	String get alias_name_invalid => 'Use a name without spaces or any of \ / : * ? " < > |.';
+
+	/// en-US: 'An alias named "{{name}}" already exists.'
+	String get alias_name_exists => 'An alias named "{{name}}" already exists.';
+
+	/// en-US: 'Thanks for your feedback!'
+	String get survey_thanks => 'Thanks for your feedback!';
 }
 
 // Path: todos
@@ -6895,6 +7399,12 @@ class Translations$versions$en_US {
 
 	/// en-US: 'Install export templates to export projects with this version.'
 	String get templates_none_hint => 'Install export templates to export projects with this version.';
+
+	/// en-US: '{{label}}:'
+	String get label_colon => '{{label}}:';
+
+	/// en-US: '{{label}}: {{value}}'
+	String get label_value => '{{label}}: {{value}}';
 }
 
 // Path: common.project_doctor
@@ -7705,6 +8215,7 @@ extension on Translations {
 			'changelog.fixed' => 'Fixed',
 			'changelog.improved' => 'Improved',
 			'changelog.changelog_load_failed' => 'Couldn\'t load the changelog',
+			'changelog.migration_title' => 'Moved to Flutter',
 			'common.new_project' => 'New project',
 			'common.import_project' => 'Import project',
 			'common.search' => 'Search',
@@ -7825,6 +8336,7 @@ extension on Translations {
 			'common.play_project' => 'Play',
 			'common.play_project_tooltip' => 'Play the game without opening editor',
 			'common.no_version_selected' => 'No version selected',
+			'common.version_not_installed' => 'Godot {{version}} is not installed',
 			'common.open_with_console' => 'Open with Console',
 			'common.open_folder' => 'Open folder',
 			'common.open_in_ide' => 'Open in IDE',
@@ -8058,6 +8570,11 @@ extension on Translations {
 			'common.asset_prev_page' => 'Previous page',
 			'common.asset_next_page' => 'Next page',
 			'common.asset_page_x_of_y' => 'Page {{page}} of {{total}}',
+			'common.asset_support_official' => 'Official',
+			'common.asset_support_featured' => 'Featured',
+			'common.asset_support_community' => 'Community',
+			'common.asset_support_testing' => 'Testing',
+			'common.asset_install_busy' => 'Another install is still running',
 			'common.template_your_templates' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(count, one: 'Template', other: 'Templates', ), 
 			'common.template_your_templates_one' => 'Template',
 			'common.template_your_templates_other' => 'Templates',
@@ -8199,6 +8716,8 @@ extension on Translations {
 			'common.check_updates_rate_limited' => 'GitHub rate limit reached',
 			'common.check_updates_token_rejected' => 'GitHub token rejected',
 			'common.check_updates_rate_limited_hint' => 'GitHub only allows 60 anonymous requests per hour, shared with everyone on your network. Adding a personal access token in Settings raises this to 5,000 per hour and is also used for fetching Godot versions.',
+			_ => null,
+		} ?? switch (path) {
 			'common.check_updates_rate_limited_token_hint' => 'Your saved GitHub token was rejected. It may have expired or been revoked. Test it in Settings and replace it if needed.',
 			'common.check_updates_add_token' => 'Add GitHub token',
 			'common.check_updates_open_token_settings' => 'Open token settings',
@@ -8206,8 +8725,6 @@ extension on Translations {
 			'common.check_updates_portable_desc' => 'Portable installs cannot auto-update. Download the latest version from GitHub and replace the existing files.',
 			'common.check_updates_download_from_github' => 'Download from GitHub',
 			'common.check_updates_details' => 'Update details',
-			_ => null,
-		} ?? switch (path) {
 			'common.check_updates_log' => 'Log',
 			'common.check_updates_released' => 'Released',
 			'common.check_updates_source' => 'Source',
@@ -8713,6 +9230,8 @@ extension on Translations {
 			'common.vault_add_btn' => 'Add to Project',
 			'common.vault_add_title' => 'Add from Vault',
 			'common.vault_target_project_label' => 'Target project',
+			_ => null,
+		} ?? switch (path) {
 			'common.vault_target_projects_label' => 'Target projects',
 			'common.vault_adding' => 'Adding…',
 			'common.vault_overwrite_btn' => 'Overwrite files',
@@ -8720,8 +9239,6 @@ extension on Translations {
 			'common.vault_conflict_desc_one' => '{{count}} file already exists in the project. Overwrite it?',
 			'common.vault_conflict_desc_other' => '{{count}} files already exist in the project. Overwrite them?',
 			'common.vault_conflict_summary_desc' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(count, one: '${count} file already exists across the selected projects. Overwrite it?', other: '${count} files already exist across the selected projects. Overwrite them?', ), 
-			_ => null,
-		} ?? switch (path) {
 			'common.vault_conflict_summary_desc_one' => '{{count}} file already exists across the selected projects. Overwrite it?',
 			'common.vault_conflict_summary_desc_other' => '{{count}} files already exist across the selected projects. Overwrite them?',
 			'common.vault_added_toast' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(count, one: 'Added ${count} file', other: 'Added ${count} files', ), 
@@ -8939,6 +9456,108 @@ extension on Translations {
 			'common.asset_store_license_za' => 'License (Z to A)',
 			'common.templates_asset_library_btn' => 'Asset Library',
 			'common.kanban_resize_columns' => 'Drag to resize columns',
+			'common.tray_show' => 'Show GOLEM',
+			'common.tray_recent' => 'Open Recent',
+			'common.tray_no_recent' => 'No recent projects',
+			'common.tray_quit' => 'Quit',
+			'common.sidebar_menu_title' => 'The Menu',
+			'common.dismiss_survey' => 'Dismiss survey',
+			'common.dismiss_announcement' => 'Dismiss GOLEM announcement',
+			'common.color_picker_saturation_value' => 'Saturation and brightness',
+			'common.color_picker_hue' => 'Hue',
+			'common.color_hex_label' => 'Color {{hex}}',
+			'common.workspace_icon_briefcase' => 'briefcase',
+			'common.workspace_icon_house' => 'house',
+			'common.workspace_icon_user' => 'user',
+			'common.workspace_icon_code' => 'code',
+			'common.workspace_icon_gamepad' => 'gamepad',
+			'common.workspace_icon_palette' => 'palette',
+			'common.workspace_icon_graduation_cap' => 'graduation cap',
+			'common.workspace_icon_rocket' => 'rocket',
+			'common.workspace_icon_flask' => 'flask',
+			'common.workspace_icon_heart' => 'heart',
+			'common.workspace_icon_dumbbell' => 'dumbbell',
+			'common.workspace_icon_book' => 'book',
+			'common.workspace_icon_star' => 'star',
+			'common.workspace_icon_bell' => 'bell',
+			'common.workspace_icon_pin' => 'pin',
+			'common.workspace_icon_lock' => 'lock',
+			'common.workspace_icon_eye' => 'eye',
+			'common.workspace_icon_key' => 'key',
+			'common.workspace_icon_shield' => 'shield',
+			'common.workspace_icon_flag' => 'flag',
+			'common.workspace_icon_lightbulb' => 'lightbulb',
+			'common.workspace_icon_gift' => 'gift',
+			'common.workspace_icon_calendar' => 'calendar',
+			'common.workspace_icon_chart_bar' => 'chart bar',
+			'common.workspace_icon_wallet' => 'wallet',
+			'common.workspace_icon_cart' => 'cart',
+			'common.workspace_icon_store' => 'store',
+			'common.workspace_icon_target' => 'target',
+			'common.workspace_icon_trophy' => 'trophy',
+			'common.workspace_icon_medal' => 'medal',
+			'common.workspace_icon_crown' => 'crown',
+			'common.workspace_icon_book_open' => 'book open',
+			'common.workspace_icon_pencil' => 'pencil',
+			'common.workspace_icon_clock' => 'clock',
+			'common.workspace_icon_stopwatch' => 'stopwatch',
+			'common.workspace_icon_terminal' => 'terminal',
+			'common.workspace_icon_git_branch' => 'git branch',
+			'common.workspace_icon_bug' => 'bug',
+			'common.workspace_icon_gear' => 'gear',
+			'common.workspace_icon_monitor' => 'monitor',
+			'common.workspace_icon_hard_drive' => 'hard drive',
+			'common.workspace_icon_laptop' => 'laptop',
+			'common.workspace_icon_phone' => 'phone',
+			'common.workspace_icon_chip' => 'chip',
+			'common.workspace_icon_database' => 'database',
+			'common.workspace_icon_server' => 'server',
+			'common.workspace_icon_cloud' => 'cloud',
+			'common.workspace_icon_globe' => 'globe',
+			'common.workspace_icon_robot' => 'robot',
+			'common.workspace_icon_puzzle' => 'puzzle',
+			'common.workspace_icon_cube' => 'cube',
+			'common.workspace_icon_plug' => 'plug',
+			'common.workspace_icon_wrench' => 'wrench',
+			'common.workspace_icon_hammer' => 'hammer',
+			'common.workspace_icon_camera' => 'camera',
+			'common.workspace_icon_music' => 'music',
+			'common.workspace_icon_film' => 'film',
+			'common.workspace_icon_paintbrush' => 'paintbrush',
+			'common.workspace_icon_mic' => 'mic',
+			'common.workspace_icon_headphones' => 'headphones',
+			'common.workspace_icon_image' => 'image',
+			'common.workspace_icon_scissors' => 'scissors',
+			'common.workspace_icon_wand' => 'wand',
+			'common.workspace_icon_leaf' => 'leaf',
+			'common.workspace_icon_tree' => 'tree',
+			'common.workspace_icon_mountain' => 'mountain',
+			'common.workspace_icon_paw' => 'paw',
+			'common.workspace_icon_fish' => 'fish',
+			'common.workspace_icon_flower' => 'flower',
+			'common.workspace_icon_snowflake' => 'snowflake',
+			'common.workspace_icon_droplet' => 'droplet',
+			'common.workspace_icon_bolt' => 'bolt',
+			'common.workspace_icon_flame' => 'flame',
+			'common.workspace_icon_sun' => 'sun',
+			'common.workspace_icon_moon' => 'moon',
+			'common.workspace_icon_plane' => 'plane',
+			'common.workspace_icon_ship' => 'ship',
+			'common.workspace_icon_car' => 'car',
+			'common.workspace_icon_bike' => 'bike',
+			'common.workspace_icon_map_pin' => 'map pin',
+			'common.workspace_icon_compass' => 'compass',
+			'common.workspace_icon_anchor' => 'anchor',
+			'common.workspace_icon_tent' => 'tent',
+			'common.workspace_icon_umbrella' => 'umbrella',
+			'common.workspace_icon_coffee' => 'coffee',
+			'common.workspace_icon_pizza' => 'pizza',
+			'common.workspace_icon_dice' => 'dice',
+			'common.workspace_icon_ghost' => 'ghost',
+			'common.workspace_icon_skull' => 'skull',
+			'common.workspace_icon_sword' => 'sword',
+			'common.workspace_icon_bomb' => 'bomb',
+			'common.workspace_icon_magnet' => 'magnet',
 			'dashboard.greeting_morning' => 'Good morning',
 			'dashboard.greeting_afternoon' => 'Good afternoon',
 			'dashboard.greeting_evening' => 'Good evening',
@@ -9031,6 +9650,14 @@ extension on Translations {
 			'dashboard.dashboard_range_yearly' => 'Year',
 			'dashboard.dashboard_activity_tracked' => 'Tracked',
 			'dashboard.dashboard_activity_peak' => 'Peak',
+			'dashboard.unit_kb' => 'KB',
+			'dashboard.unit_mb' => 'MB',
+			'dashboard.unit_gb' => 'GB',
+			'dashboard.unit_h' => 'h',
+			'dashboard.unit_m' => 'm',
+			'dashboard.unit_s' => 's',
+			'dashboard.time_am' => 'AM',
+			'dashboard.time_pm' => 'PM',
 			'git.remove' => 'Remove',
 			'git.changes_title' => 'Changes',
 			'git.branches_title' => 'Branches',
@@ -9117,6 +9744,8 @@ extension on Translations {
 			'git.worktree_branch_placeholder' => 'Branch name (optional)',
 			'git.worktree_created_ok' => 'Worktree created.',
 			'git.worktree_dirty' => 'Uncommitted changes',
+			_ => null,
+		} ?? switch (path) {
 			'git.remove_worktree' => 'Remove worktree',
 			'git.remove_worktree_confirm_desc' => 'Remove the worktree at {{path}}? Its directory will be deleted. The branch and commits are kept.',
 			'git.worktree_removed_ok' => 'Worktree removed.',
@@ -9234,8 +9863,6 @@ extension on Translations {
 			'git.commit_reset_soft' => 'Reset to here (soft)',
 			'git.commit_reset_mixed' => 'Reset to here (mixed)',
 			'git.commit_reset_hard' => 'Reset to here (hard)',
-			_ => null,
-		} ?? switch (path) {
 			'git.commit_copy_hash' => 'Copy hash',
 			'git.hash_copied' => 'Hash copied.',
 			'git.reverted_ok' => 'Commit reverted.',
@@ -9319,14 +9946,14 @@ extension on Translations {
 			'git.split_include' => 'Include this commit',
 			'git.split_message' => 'Commit message',
 			'git.split_merge_up' => 'Merge into previous',
-			'git.split_files' => '{{count}} files',
+			'git.split_files' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(count, one: '${count} file', other: '${count} files', ), 
 			'git.split_more' => '{{count}} more',
-			'git.split_confirm' => 'Make {{count}} commits',
-			'git.split_done' => 'Made {{count}} commits.',
-			'git.split_left_unstaged' => '{{count}} partly staged files were left unstaged. Their changes are still in your working tree.',
-			'git.split_stopped' => 'Stopped at "{{message}}": {{error}} Made {{count}} commits so far: {{landed}}. The rest is still in your working tree.',
+			'git.split_confirm' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(count, one: 'Make ${count} commit', other: 'Make ${count} commits', ), 
+			'git.split_done' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(count, one: 'Made ${count} commit.', other: 'Made ${count} commits.', ), 
+			'git.split_left_unstaged' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(count, one: '${count} partly staged file was left unstaged. Its changes are still in your working tree.', other: '${count} partly staged files were left unstaged. Their changes are still in your working tree.', ), 
+			'git.split_stopped' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(count, one: 'Stopped at "{{message}}": {{error}} Made ${count} commit so far: {{landed}}. The rest is still in your working tree.', other: 'Stopped at "{{message}}": {{error}} Made ${count} commits so far: {{landed}}. The rest is still in your working tree.', ), 
 			'git.split_stopped_none' => 'Stopped at "{{message}}": {{error}} No commits were made, and your changes are untouched.',
-			'git.split_skipped_empty' => '{{count}} group(s) had nothing real to commit (often only line endings) and were left alone.',
+			'git.split_skipped_empty' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(count, one: '${count} group had nothing real to commit (often only line endings) and was left alone.', other: '${count} groups had nothing real to commit (often only line endings) and were left alone.', ), 
 			'git.pr_state_open' => 'Open',
 			'git.pr_state_draft' => 'Draft',
 			'git.pr_state_merged' => 'Merged',
@@ -9475,6 +10102,29 @@ extension on Translations {
 			'git.precommit_context_changed' => 'The project or branch changed while the check ran, so nothing was committed.',
 			'git.rebase_stash_conflict' => 'The rebase finished, but putting your stashed changes back conflicted in {{count}} file(s). Your stash is kept. Fix the conflict markers in those files, or run stash pop again.',
 			'git.asset_too_many_pixels' => '{{width}} x {{height}} pixels, {{size}}. Too large to preview here.',
+			'git.pushing' => 'Pushing…',
+			'git.pulling' => 'Pulling…',
+			'git.no_current_branch' => 'There is no current branch.',
+			'git.no_remote_configured' => 'No git remote is configured for this project',
+			'git.worktree_open_editor' => 'Open in Godot',
+			'git.history_capped' => 'Showing the latest {{count}} commits',
+			'git.delete_branch_title' => 'Delete {{branch}}?',
+			'git.delete_branch_desc' => 'The branch is removed from this repository. Commits that exist only on this branch can be lost.',
+			'git.drop_stash_title' => 'Drop {{stash}}?',
+			'git.drop_stash_desc' => 'The stashed changes are deleted and cannot be brought back.',
+			'git.discard_all_confirm_title' => 'Discard all changes?',
+			'git.discard_all_confirm_desc' => 'Your uncommitted changes are put in a stash first, so you can bring them back from the Branches tab.',
+			'git.sync_no_remote' => 'Add a remote to sync this repository.',
+			'git.sync_detached' => 'Sync needs a branch, but HEAD is detached.',
+			'git.group_action_filtered' => 'Clear the filter to stage or unstage everything',
+			'git.commit_nothing' => 'There are no changes to commit',
+			'git.merge_resolved_hint' => 'All conflicts are resolved. Commit to finish the merge.',
+			'git.markers_left_title' => 'Conflict markers are still in the file',
+			'git.markers_left_desc' => '{{file}} still has conflict markers (<<<<<<< or >>>>>>>). Mark it as resolved anyway?',
+			'git.markers_left_confirm' => 'Mark as resolved',
+			'git.operation_busy' => 'Another git operation is still running. Try again in a moment.',
+			'git.snapshot_rollback_dirty_kept' => 'The changes that were not committed at the time could not be put back. They are still saved as snapshot {{id}}.',
+			'git.snapshot_rollback_moved' => 'The branch has moved since the snapshot, so the restored files show as changes against it. Review them before committing.',
 			'nav.dashboard' => 'Dashboard',
 			'nav.projects' => 'Projects',
 			'nav.projects_count' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(count, one: 'Project', other: 'Projects', ), 
@@ -9608,6 +10258,8 @@ extension on Translations {
 			'settings.naming_convention_label' => 'Directory naming convention',
 			'settings.naming_keep' => 'Keep as typed (My Game)',
 			'settings.naming_kebab' => 'kebab-case (my-game)',
+			_ => null,
+		} ?? switch (path) {
 			'settings.naming_snake' => 'snake_case (my_game)',
 			'settings.naming_camel' => 'camelCase (myGame)',
 			'settings.naming_pascal' => 'PascalCase (MyGame)',
@@ -9689,6 +10341,9 @@ extension on Translations {
 			'settings.confirm_version_uninstall' => 'Uninstall a Godot version',
 			'settings.confirm_export_templates_remove' => 'Remove export templates',
 			'settings.confirm_export_templates_orphan_delete' => 'Delete leftover export templates',
+			'settings.confirm_git_branch_delete' => 'Delete a Git branch',
+			'settings.confirm_git_stash_drop' => 'Drop a Git stash',
+			'settings.confirm_git_discard_all' => 'Discard all changes',
 			'settings.animation_intensity_label' => 'Animation intensity',
 			'settings.animation_full' => 'Full',
 			'settings.animation_subtle' => 'Subtle',
@@ -9748,8 +10403,6 @@ extension on Translations {
 			'settings.restore_modal_todos_other' => 'Includes {{count}} to-dos',
 			'settings.restore_modal_project_scan_dirs' => '{{count}} project scan folder(s) will be restored',
 			'settings.restore_modal_version_scan_dirs' => '{{count}} Godot version folder(s) will be restored',
-			_ => null,
-		} ?? switch (path) {
 			'settings.restore_modal_workspace_list' => 'Workspaces',
 			'settings.restore_modal_warning' => 'This will overwrite your current settings and workspace data. You\'ll need to restart the app to apply changes.',
 			'settings.restore_modal_apply_btn' => 'Apply & Restart',
@@ -9886,6 +10539,25 @@ extension on Translations {
 			'settings.git_feat_scene_merge_info' => 'Helps you resolve merge conflicts in scene files node by node, instead of editing conflict markers by hand.',
 			'settings.git_feat_asset_preview_info' => 'Shows images, audio and other binary files as a before and after preview, and warns about large files when you commit.',
 			'settings.git_accounts_title' => 'Accounts',
+			'settings.launch_error_download' => 'Download',
+			'settings.tag_no_comma' => 'Tags cannot contain commas.',
+			'settings.data_import_confirm_title' => 'Replace current data?',
+			'settings.data_import_settings_confirm' => 'Importing replaces your current settings with the ones in this file.',
+			'settings.data_import_workspace_confirm' => 'Restoring replaces this workspace\'s settings, projects and categories with the backup.',
+			'settings.data_import_app_confirm' => 'Restoring replaces all settings, workspaces, projects and categories with the backup. Workspaces that are not in the backup are removed.',
+			'settings.importing' => 'Importing…',
+			'settings.git_disconnect_confirm_title' => 'Disconnect this account?',
+			'settings.git_disconnect_confirm_desc' => 'You will need to sign in again before you can push or pull with it.',
+			'settings.git_pat_remove_confirm_title' => 'Remove this token?',
+			'settings.git_pat_remove_confirm_desc' => 'The saved token for {{host}} is deleted from this device.',
+			'settings.os_decorations_relaunch_failed' => 'The app could not restart, so the window style was left unchanged.',
+			'settings.app_data_deleted_restart_failed' => 'App data was deleted, but the app could not restart. Close and reopen it to finish.',
+			'settings.saved_to_path' => 'Saved to {{path}}',
+			'settings.create_remote_failed_title' => 'Could not create the remote repository',
+			'settings.alias_name_reserved' => '"{{name}}" is reserved for the GOLEM command line tool.',
+			'settings.alias_name_invalid' => 'Use a name without spaces or any of \ / : * ? " < > |.',
+			'settings.alias_name_exists' => 'An alias named "{{name}}" already exists.',
+			'settings.survey_thanks' => 'Thanks for your feedback!',
 			'todos.next_steps' => 'Next steps',
 			'todos.saving_tasks' => 'Saving tasks',
 			'todos.pending_count' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(count, one: '${count} pending', other: '${count} pending', ), 
@@ -10100,6 +10772,8 @@ extension on Translations {
 			'versions.export_templates_orphan_delete_desc' => '"{{folder}}" will be deleted from disk.',
 			'versions.export_templates_orphan_deleted' => 'Template folder deleted',
 			'versions.export_templates_choose' => 'Choose export templates',
+			_ => null,
+		} ?? switch (path) {
 			'versions.export_templates_selected' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(count, one: '1 template selected', other: '${count} templates selected', ), 
 			'versions.export_templates_selected_one' => '1 template selected',
 			'versions.export_templates_selected_other' => '{{count}} templates selected',
@@ -10154,6 +10828,8 @@ extension on Translations {
 			'versions.view_release_page' => 'View release page',
 			'versions.update_available_tag' => '{{tag}} is available',
 			'versions.templates_none_hint' => 'Install export templates to export projects with this version.',
+			'versions.label_colon' => '{{label}}:',
+			'versions.label_value' => '{{label}}: {{value}}',
 			_ => null,
 		};
 	}

@@ -117,10 +117,7 @@ void main() {
         AnsiSpan(text: 'a', bold: true, italic: true, underline: true, color: _palette[1], background: _palette[2]),
         const AnsiSpan(text: 'b'),
       ]);
-      expect(parseAnsi('${_sgr('1;31')}a${_sgr('')}b'), [
-        AnsiSpan(text: 'a', bold: true, color: _palette[1]),
-        const AnsiSpan(text: 'b'),
-      ]);
+      expect(parseAnsi('${_sgr('1;31')}a${_sgr('')}b'), [AnsiSpan(text: 'a', bold: true, color: _palette[1]), const AnsiSpan(text: 'b')]);
     });
 
     test('a reset inside a sequence only clears what came before it', () {
@@ -236,10 +233,7 @@ void main() {
     });
 
     test('non-SGR escapes are stripped per span without changing style', () {
-      expect(parseAnsi('a$_esc[2Kb${_sgr('32')}c$_esc]0;t\x07d'), [
-        const AnsiSpan(text: 'ab'),
-        AnsiSpan(text: 'cd', color: _palette[2]),
-      ]);
+      expect(parseAnsi('a$_esc[2Kb${_sgr('32')}c$_esc]0;t\x07d'), [const AnsiSpan(text: 'ab'), AnsiSpan(text: 'cd', color: _palette[2])]);
     });
   });
 
@@ -253,8 +247,9 @@ void main() {
       expect(parseAnsi('a$_esc=b'), [const AnsiSpan(text: 'a$_esc=b')]);
     });
 
-    test('colon separated and private m sequences are not SGR', () {
-      expect(parseAnsi('$_esc[1:2mX'), [const AnsiSpan(text: '$_esc[1:2mX')]);
+    test('colon sub-parameters are read as SGR, private m sequences are not', () {
+      expect(parseAnsi('$_esc[1:2mX'), [const AnsiSpan(text: 'X', bold: true)]);
+      expect(parseAnsi('$_esc[38:2::255:0:0mX'), [const AnsiSpan(text: 'X', color: '#ff0000')]);
       expect(parseAnsi('$_esc[?1mX'), [const AnsiSpan(text: '$_esc[?1mX')]);
     });
 
@@ -283,14 +278,16 @@ void main() {
 
     test('keeps malformed sequences', () {
       expect(stripAnsi('a$_esc[31'), 'a$_esc[31');
-      expect(stripAnsi('$_esc[1:2mX'), '$_esc[1:2mX');
+      expect(stripAnsi('$_esc[1:2mX'), 'X');
     });
   });
 
   group('ansiSpanStyle', () {
     test('maps attributes to css-like values', () {
       expect(
-        ansiSpanStyle(const AnsiSpan(text: 'x', color: '#111111', background: '#222222', bold: true, dim: true, italic: true, underline: true)),
+        ansiSpanStyle(
+          const AnsiSpan(text: 'x', color: '#111111', background: '#222222', bold: true, dim: true, italic: true, underline: true),
+        ),
         const AnsiCssStyle(
           color: '#111111',
           backgroundColor: '#222222',

@@ -73,7 +73,7 @@ List<ProjectSearchToken> _tokenize(String input) {
     final raw = match[0]!;
     final start = match.start;
     final end = start + raw.length;
-    final sep = raw.toLowerCase().indexOf(':');
+    final sep = raw.indexOf(':');
     ProjectSearchField? field;
     var value = '';
     if (sep > 0) {
@@ -119,6 +119,10 @@ ParsedProjectQuery parseProjectQuery(String input, [int? caret]) {
 
 bool _includesLower(String? haystack, String needle) => (haystack ?? '').toLowerCase().contains(needle);
 
+String _slashes(String value) => value.toLowerCase().replaceAll('\\', '/');
+
+bool _includesPath(String? path, String needle) => _slashes(path ?? '').contains(_slashes(needle));
+
 bool _matchesVersion(String? version, String term) {
   final value = (version ?? '').toLowerCase();
   if (value.isEmpty || term.isEmpty) return false;
@@ -130,7 +134,7 @@ bool _matchesPinned(Project project, String value) {
   if (value.isEmpty) return project.pinned;
   if (_pinnedFalse.contains(value)) return !project.pinned;
   if (_pinnedTrue.contains(value)) return project.pinned;
-  return project.pinned;
+  return false;
 }
 
 bool _matchesFilter(Project project, ProjectSearchField field, String value) => switch (field) {
@@ -138,7 +142,7 @@ bool _matchesFilter(Project project, ProjectSearchField field, String value) => 
   ProjectSearchField.tag => project.tags.any((tag) => tag.toLowerCase().contains(value)),
   ProjectSearchField.category => _includesLower(project.category, value),
   ProjectSearchField.version => _matchesVersion(project.godotVersion, value),
-  ProjectSearchField.path => _includesLower(project.path, value),
+  ProjectSearchField.path => _includesPath(project.path, value),
   ProjectSearchField.pinned => _matchesPinned(project, value),
 };
 
@@ -151,7 +155,7 @@ int _termScore(Project project, String term) {
   if (project.tags.any((tag) => tag.toLowerCase().contains(term))) return 30;
   if (_includesLower(project.category, term)) return 24;
   if (_matchesVersion(project.godotVersion, term)) return 20;
-  if (_includesLower(project.path, term)) return 12;
+  if (_includesPath(project.path, term)) return 12;
   return 0;
 }
 

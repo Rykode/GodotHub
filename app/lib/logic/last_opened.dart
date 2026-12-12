@@ -1,3 +1,5 @@
+import 'tr_fallback.dart';
+
 enum LastOpenedTimeFormat {
   h12('12h'),
   h24('24h');
@@ -27,7 +29,7 @@ enum LastOpenedDateFormat {
 }
 
 final _dateOnly = RegExp(r'^([+-]\d{6}|\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$');
-final _dateTime = RegExp(r'^([+-]\d{6}|\d{4})-\d{2}-\d{2}[T ]\d{2}:\d{2}');
+final _dateTime = RegExp(r'^([+-]\d{6}|\d{4})-(\d{2})-(\d{2})[T ]\d{2}:\d{2}');
 
 DateTime? parseJsDate(String? value) {
   if (value == null) return null;
@@ -38,9 +40,15 @@ DateTime? parseJsDate(String? value) {
     final month = int.parse(dateOnly[2] ?? '1');
     final day = int.parse(dateOnly[3] ?? '1');
     if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-    return DateTime.utc(year, month, day);
+    final parsed = DateTime.utc(year, month, day);
+    // Feb 30 and similar roll over into the next month.
+    return parsed.day == day ? parsed : null;
   }
-  if (!_dateTime.hasMatch(text)) return null;
+  final dateTime = _dateTime.firstMatch(text);
+  if (dateTime == null) return null;
+  final month = int.parse(dateTime[2]!);
+  final day = int.parse(dateTime[3]!);
+  if (month < 1 || month > 12 || day < 1 || DateTime.utc(int.parse(dateTime[1]!), month, day).day != day) return null;
   return DateTime.tryParse(text);
 }
 
@@ -55,7 +63,7 @@ String formatTime(DateTime date, LastOpenedTimeFormat timeFormat) {
   if (timeFormat == LastOpenedTimeFormat.h24) {
     return '${_pad2(hours)}:$minutes';
   }
-  final suffix = hours >= 12 ? 'PM' : 'AM';
+  final suffix = hours >= 12 ? trOr('dashboard:time_pm', 'PM') : trOr('dashboard:time_am', 'AM');
   hours = hours % 12;
   if (hours == 0) hours = 12;
   return '$hours:$minutes $suffix';

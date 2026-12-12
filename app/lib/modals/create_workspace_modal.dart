@@ -6,6 +6,7 @@ import '../ui/core/button.dart';
 import '../ui/core/i18n.dart';
 import '../ui/core/interaction.dart';
 import '../ui/feedback/modal_shell.dart';
+import '../ui/reusables/modal_kit.dart';
 import '../ui/shell/workspace_form.dart';
 
 enum WorkspaceStart { copy, fresh }
@@ -67,17 +68,15 @@ class _CreateWorkspaceModalState extends State<CreateWorkspaceModal> {
       icon: GhIcon(GhIcons.plus, size: theme.space(5), color: theme.accentBright),
       title: tr.create_workspace_title,
       maxWidth: GhModalWidth.x2l,
-      onClose: widget.onClose,
+      onClose: _busy ? null : widget.onClose,
       showClose: false,
       error: _error,
       footer: ghModalActions(
-        trailing: [GhButton(onPressed: widget.onClose, label: tr.cancel)],
-        primary: GhButton(
+        trailing: [GhButton(onPressed: _busy ? null : widget.onClose, label: tr.cancel)],
+        primary: GhBusyButton(
           onPressed: _busy || (_touched && _invalid) ? null : _submit,
+          busy: _busy,
           label: _busy ? tr.creating : tr.create_workspace,
-          variant: GhButtonVariant.primary,
-          paddingX: 5,
-          disabledOpacity: 0.4,
         ),
       ),
       child: Padding(

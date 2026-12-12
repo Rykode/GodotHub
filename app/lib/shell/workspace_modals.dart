@@ -86,10 +86,9 @@ class _WorkspaceModalsState extends ConsumerState<WorkspaceModals> {
         canDelete: view.workspaces.length > 1,
         onClose: close,
         onSave: (name, icon, color) async {
-          await Future.wait([
-            if (name.trim() != editing.name) notifier.renameWorkspace(editing.id, name),
-            if (icon != editing.icon || color != editing.color) notifier.updateWorkspaceStyle(editing.id, icon, color),
-          ]);
+          // one after the other: both read and rewrite the same workspace list
+          if (name.trim() != editing.name) await notifier.renameWorkspace(editing.id, name);
+          if (icon != editing.icon || color != editing.color) await notifier.updateWorkspaceStyle(editing.id, icon, color);
           if (context.mounted) close();
         },
         onDelete: () async {

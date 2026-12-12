@@ -12,6 +12,7 @@ import '../../motion/drag_feel.dart';
 import '../../motion/motion.dart';
 import '../../state/drag_sort.dart' show DroppableRect, arrayMove, closestCenter, passesActivationDistance;
 import '../core/interaction.dart' show ghHitsControl;
+import '../feedback/toast.dart' show reportError;
 
 enum GhSortStrategy { vertical, rect }
 
@@ -232,7 +233,8 @@ class GhDndScopeState extends State<GhDndScope> with TickerProviderStateMixin {
   ];
 
   void pointerDown(Object token, String id, PointerDownEvent event, RenderObject? itemRender) {
-    if (!widget.enabled || dragging || model.dropping != null || _pointer != null) return;
+    // A pointer-up lost to a window focus change leaves _pointer set; a new press replaces it.
+    if (!widget.enabled || dragging || model.dropping != null) return;
     if (event.kind == PointerDeviceKind.mouse && event.buttons != kPrimaryButton) return;
     if (ghHitsControl(event.position, event.viewId, itemRender)) return;
     _pointer = event.pointer;
@@ -334,7 +336,8 @@ class GhDndScopeState extends State<GhDndScope> with TickerProviderStateMixin {
     }
     if (!_keyboard) return false;
     if (key == LogicalKeyboardKey.space || key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) {
-      _finish();
+      // The press that started the drag may still be held and repeating.
+      if (event is KeyDownEvent) _finish();
       return true;
     }
     final direction = switch (key) {
@@ -433,12 +436,15 @@ class GhDndScopeState extends State<GhDndScope> with TickerProviderStateMixin {
     final over = model.overId;
     final from = _currentOverlayRect();
     _stop();
+    _pointer = null;
+    _unroute();
     GhDndScope.lastDropAt = DateTime.now().millisecondsSinceEpoch.toDouble();
     model._setDropping(active);
     FutureOr<void> result;
     try {
       result = widget.onDragEnd(active, over);
-    } catch (_) {
+    } catch (error) {
+      reportError(error);
       result = null;
     }
     model._set(clear: true);
@@ -446,7 +452,9 @@ class GhDndScopeState extends State<GhDndScope> with TickerProviderStateMixin {
     if (result is Future) {
       try {
         await result;
-      } catch (_) {}
+      } catch (error) {
+        reportError(error);
+      }
     }
   }
 

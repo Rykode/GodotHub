@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/opener.dart';
 import '../design/design.dart';
+import '../logic/friendly_error.dart';
 import '../logic/locale.dart';
 import '../motion/animated_number.dart';
 import '../motion/motion.dart';
@@ -38,7 +39,8 @@ String? formatNewsDate(String? iso) {
 /// its rss.xml), offered when the feed can't be loaded or is empty.
 const godotBlogUrl = 'https://godotengine.org/';
 
-void _openUrl(String url) => OpenerApi.openUrl(url).catchError((Object e) => ghToasts.pushToast(GhToastType.error, '$e')).ignore();
+void _openUrl(String url) =>
+    OpenerApi.openUrl(url).catchError((Object e) => ghToasts.pushToast(GhToastType.error, friendlyError(e))).ignore();
 
 class NewsView extends ConsumerWidget {
   const NewsView({super.key, this.connected = false, this.prefs});
@@ -77,7 +79,7 @@ class NewsView extends ConsumerWidget {
     } else if (news.error != null && items.isEmpty) {
       body = GhStatePanel.error(
         title: ghTr('news_error'),
-        message: '${news.error}',
+        message: friendlyError(news.error!),
         onRetry: () => notifier.reload().ignore(),
         actions: [openSite],
       );
@@ -236,33 +238,35 @@ class NewsFeaturedCard extends StatelessWidget {
       lift: true,
       semanticLabel: item.title,
       onPressed: () => _openUrl(item.link),
-      builder: (context, highlighted) => SizedBox(
-        height: theme.space(80),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              flex: 3,
-              child: GhCover(
-                seed: item.title,
-                imageUrl: item.image,
-                fallbackIcon: GhIcons.news,
-                zoom: highlighted,
-                height: 80,
-                topStart: [
-                  GhGlassChip(label: ghTr('news_featured'), icon: GhIcons.star, iconColor: theme.amber),
-                  if (category != null && category.isNotEmpty) GhGlassChip(label: category),
-                ],
+      builder: (context, highlighted) => ConstrainedBox(
+        constraints: BoxConstraints(minHeight: theme.space(80)),
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                flex: 3,
+                child: GhCover(
+                  seed: item.title,
+                  imageUrl: item.image,
+                  fallbackIcon: GhIcons.news,
+                  zoom: highlighted,
+                  height: 80,
+                  topStart: [
+                    GhGlassChip(label: ghTr('news_featured'), icon: GhIcons.star, iconColor: theme.amber),
+                    if (category != null && category.isNotEmpty) GhGlassChip(label: category),
+                  ],
+                ),
               ),
-            ),
-            Expanded(
-              flex: 2,
-              child: Padding(
-                padding: EdgeInsets.all(theme.space(7)),
-                child: _NewsText(item: item, highlighted: highlighted, titleSize: GhTextSize.x2l, summaryLines: 5),
+              Expanded(
+                flex: 2,
+                child: Padding(
+                  padding: EdgeInsets.all(theme.space(7)),
+                  child: _NewsText(item: item, highlighted: highlighted, titleSize: GhTextSize.x2l, summaryLines: 5),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

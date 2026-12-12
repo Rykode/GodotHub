@@ -24,7 +24,7 @@ class CrashNoticeModal extends StatelessWidget {
       maxWidth: GhModalWidth.md,
       onClose: onClose,
       footer: ghModalActions(
-        leading: [GhButton(onPressed: onClose, label: ghTr('dismiss'), variant: GhButtonVariant.ghost)],
+        trailing: [GhButton(onPressed: onClose, label: ghTr('dismiss'), variant: GhButtonVariant.ghost)],
         primary: GhButton(onPressed: onReport, label: ghTr('report_a_bug'), variant: GhButtonVariant.primary),
       ),
       child: Padding(

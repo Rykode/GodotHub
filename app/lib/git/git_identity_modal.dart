@@ -104,13 +104,13 @@ class _GitIdentityModalState extends State<GitIdentityModal> {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = isBusyError(e) ? null : '$e';
+          _error = isBusyError(e) ? null : gitShortError(e);
         });
       }
       return;
     }
     ghToasts.pushToast(GhToastType.success, gitTr('identity_saved'));
-    widget.onClose(true);
+    if (mounted) widget.onClose(true);
   }
 
   Widget _scopeCard(GhTheme theme, IdentityScope scope, String title) {
@@ -149,10 +149,10 @@ class _GitIdentityModalState extends State<GitIdentityModal> {
       icon: GhIcon(GhIcons.user, size: theme.space(5), color: theme.accent),
       title: gitTr('identity_title'),
       maxWidth: GhModalWidth.md,
-      onClose: () => widget.onClose(false),
+      onClose: _saving ? null : () => widget.onClose(false),
       footer: [
         const Spacer(),
-        GhButton(onPressed: () => widget.onClose(false), label: ghTr('cancel')),
+        GhButton(onPressed: _saving ? null : () => widget.onClose(false), label: ghTr('cancel')),
         GhButton(
           key: const ValueKey('git-identity-save'),
           onPressed: _canSave ? _save : null,

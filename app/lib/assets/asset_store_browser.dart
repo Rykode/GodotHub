@@ -8,6 +8,7 @@ import '../api/opener.dart';
 import '../api/projects.dart';
 import '../design/design.dart';
 import '../logic/asset_search_cache.dart';
+import '../logic/friendly_error.dart';
 import '../logic/asset_sort.dart';
 import '../modals/install_asset_modal.dart';
 import '../src/rust/api/types.dart';
@@ -28,7 +29,7 @@ import 'asset_card.dart';
 import 'asset_common.dart';
 import 'asset_detail_modal.dart';
 
-void _reportError(Object error) => ghToasts.pushToast(GhToastType.error, '$error');
+void _reportError(Object error) => ghToasts.pushToast(GhToastType.error, friendlyError(error));
 
 class AssetStoreBrowser extends ConsumerStatefulWidget {
   const AssetStoreBrowser({

@@ -178,6 +178,23 @@ fn java_home_from_path() -> Option<PathBuf> {
         .find(|candidate| candidate.is_file())
         .and_then(|java| fs::canonicalize(java).ok())
         .and_then(|java| java.parent()?.parent().map(Path::to_path_buf))
+        .and_then(|home| {
+            // /usr/bin/java on macOS is a stub, not a JDK; /usr is not a java home.
+            if cfg!(target_os = "macos") && home == Path::new("/usr") {
+                macos_java_home()
+            } else {
+                Some(home)
+            }
+        })
+}
+
+fn macos_java_home() -> Option<PathBuf> {
+    let output = std::process::Command::new("/usr/libexec/java_home").output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let path = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
+    path.is_dir().then_some(path)
 }
 
 pub(crate) enum Source {

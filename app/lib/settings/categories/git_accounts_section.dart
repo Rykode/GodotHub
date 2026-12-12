@@ -8,6 +8,7 @@ import '../../src/rust/api/types.dart';
 import '../../ui/controls/text_input.dart';
 import '../../ui/core/i18n.dart';
 import '../../ui/core/ui_settings.dart';
+import '../../ui/feedback/confirm_dialog.dart';
 import '../../ui/feedback/toast.dart';
 import '../../versions/version_settings.dart';
 import '../settings_icon_action.dart';
@@ -86,7 +87,16 @@ class _GitAccountsSectionState extends ConsumerState<GitAccountsSection> {
     }
   }
 
-  Future<void> _disconnect(String provider) => _withAccountBusy(() => GitAuthApi.disconnect(provider));
+  Future<void> _disconnect(String provider) async {
+    final ok = await showGhConfirmDialog(
+      context,
+      title: _ts('git_disconnect_confirm_title'),
+      description: _ts('git_disconnect_confirm_desc'),
+      confirmLabel: _ts('git_disconnect'),
+      variant: GhConfirmVariant.danger,
+    );
+    if (ok && mounted) await _withAccountBusy(() => GitAuthApi.disconnect(provider));
+  }
 
   Future<void> _savePat() async {
     if (_patSaving) return;
@@ -108,7 +118,16 @@ class _GitAccountsSectionState extends ConsumerState<GitAccountsSection> {
     }
   }
 
-  Future<void> _removePat(String host) => _withAccountBusy(() => GitAuthApi.removePat(host));
+  Future<void> _removePat(String host) async {
+    final ok = await showGhConfirmDialog(
+      context,
+      title: _ts('git_pat_remove_confirm_title'),
+      description: _ts('git_pat_remove_confirm_desc', args: {'host': host}),
+      confirmLabel: _ts('git_pat_remove'),
+      variant: GhConfirmVariant.danger,
+    );
+    if (ok && mounted) await _withAccountBusy(() => GitAuthApi.removePat(host));
+  }
 
   @override
   Widget build(BuildContext context) {

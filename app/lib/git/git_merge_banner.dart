@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../design/design.dart';
@@ -14,6 +16,25 @@ import 'git_controller.dart';
 import 'git_identity_modal.dart';
 import 'git_rebase.dart';
 import 'scene_merge_view.dart';
+
+final _conflictMarker = RegExp(r'^(<{7}( .*)?|={7}|>{7}( .*)?)$', multiLine: true);
+
+/// Whether [text] still has git's conflict markers (`<<<<<<<`, `=======` and `>>>>>>>` on lines of their own).
+bool hasConflictMarkers(String text) {
+  final matches = _conflictMarker.allMatches(text.replaceAll('\r', '')).map((m) => m.group(0)![0]).toSet();
+  return matches.contains('<') && matches.contains('>');
+}
+
+/// Reads [file] of the project and looks for conflict markers. False when it cannot be read (deleted, binary, too large).
+bool gitFileHasMarkers(String projectPath, String file) {
+  try {
+    final f = File('$projectPath${Platform.pathSeparator}$file');
+    if (!f.existsSync() || f.lengthSync() > 2 * 1024 * 1024) return false;
+    return hasConflictMarkers(f.readAsStringSync());
+  } catch (_) {
+    return false;
+  }
+}
 
 /// Shown while a merge, rebase, cherry-pick or revert is half done. It names the operation, lists the conflicts and
 /// offers to abort it (and to continue a cherry-pick or revert once nothing conflicts any more).
@@ -108,14 +129,33 @@ class GitMergeBanner extends StatelessWidget {
         return controller.conflicts.isEmpty ? button : GhTooltip(message: gitTr('operation_continue_hint'), child: button);
       }
 
-      Widget resolve(String kind, String file, String label) => GhButton(
-        onPressed: locked ? null : () => gitAct(() => controller.resolve(kind, file), gitTr('resolved_$kind')),
+      // In a rebase git swaps the sides: `--ours` is the branch being rebased onto and `--theirs` is the commit being
+      // replayed (your own work). The buttons keep the user's meaning: "ours" is always your side.
+      final mine = rebasing ? 'theirs' : 'ours';
+      final other = rebasing ? 'ours' : 'theirs';
+      Widget resolve(String kind, String file, String label, String success) => GhButton(
+        onPressed: locked ? null : () => gitAct(() => controller.resolve(kind, file), gitTr(success)),
         label: label,
         variant: GhButtonVariant.outline,
         size: GhTextSize.x3s,
         paddingX: 2,
         paddingY: 1,
       );
+      Future<void> markResolved(BuildContext context, String file) async {
+        if (gitFileHasMarkers(controller.path, file)) {
+          if (!context.mounted) return;
+          final ok = await showGhConfirmDialog(
+            context,
+            title: gitTr('markers_left_title'),
+            description: gitTr('markers_left_desc', args: {'file': file}),
+            confirmLabel: gitTr('markers_left_confirm'),
+            variant: GhConfirmVariant.danger,
+          );
+          if (!ok) return;
+        }
+        await gitAct(() => controller.resolve('manual', file), gitTr('resolved_manual'));
+      }
+
       return GhAlertBox(
         tone: GhAlertTone.amber,
         padding: 2.5,
@@ -161,9 +201,16 @@ class GitMergeBanner extends StatelessWidget {
                             spacing: theme.space(1),
                             runSpacing: theme.space(1),
                             children: [
-                              resolve('ours', file, gitTr('use_ours')),
-                              resolve('theirs', file, gitTr('use_theirs')),
-                              resolve('manual', file, gitTr('i_resolved')),
+                              resolve(mine, file, gitTr('use_ours'), 'resolved_ours'),
+                              resolve(other, file, gitTr('use_theirs'), 'resolved_theirs'),
+                              GhButton(
+                                onPressed: locked ? null : () => markResolved(context, file),
+                                label: gitTr('i_resolved'),
+                                variant: GhButtonVariant.outline,
+                                size: GhTextSize.x3s,
+                                paddingX: 2,
+                                paddingY: 1,
+                              ),
                               if (canResolveByNode(controller, file))
                                 GhButton(
                                   key: ValueKey('git-resolve-by-node:$file'),
@@ -182,6 +229,12 @@ class GitMergeBanner extends StatelessWidget {
                 ),
               ),
             ),
+            if (!sequence && controller.conflicts.isEmpty)
+              Text(
+                gitTr('merge_resolved_hint'),
+                key: const ValueKey('git-merge-resolved-hint'),
+                style: theme.text(size: GhTextSize.x2s, color: theme.mutedText(0.9)),
+              ),
             Wrap(
               spacing: theme.space(2),
               runSpacing: theme.space(1.5),

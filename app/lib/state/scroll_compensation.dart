@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
+
 import '../ui/shell/smooth_scroll.dart';
 
 double compensatedScrollOffset(double saved, double maxScrollExtent) => math.min(saved, math.max(0, maxScrollExtent));

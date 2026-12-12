@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../design/design.dart';
@@ -81,8 +82,21 @@ class _GhOverlayScrollAreaState extends State<GhOverlayScrollArea> {
     super.dispose();
   }
 
+  bool _updateQueued = false;
+
   void _update() {
     if (!mounted || !_controller.hasClients) {
+      return;
+    }
+    // Scroll extents change during layout, where setState is not allowed.
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      if (!_updateQueued) {
+        _updateQueued = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _updateQueued = false;
+          _update();
+        });
+      }
       return;
     }
     final position = _controller.position;
@@ -210,7 +224,7 @@ class _GhOverlayScrollAreaState extends State<GhOverlayScrollArea> {
                   duration: motion.css(GhDurations.interactive),
                   curve: GhCurves.outExpo,
                   child: GhAnimatedBox(
-                    duration: motion.css(GhDurations.interactive),
+                    duration: GhDurations.interactive,
                     width: _thumbWidth,
                     height: _thumbHeight,
                     color: thumbColor,

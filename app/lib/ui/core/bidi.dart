@@ -13,3 +13,9 @@ Widget ghPlaintext(String text, Widget child) {
   final direction = ghPlaintextDirection(text);
   return direction == null ? child : Directionality(textDirection: direction, child: child);
 }
+
+final _caseless = RegExp(r'[֐-ࣿऀ-෿฀-႟぀-ヿ㐀-鿿가-힯]');
+
+/// False for text with scripts that have no letter case, or join letters (Arabic, Hebrew, Indic, Thai, CJK).
+/// Upper-casing and letter spacing are skipped for those.
+bool ghHasLetterCase(String text) => !_caseless.hasMatch(text);

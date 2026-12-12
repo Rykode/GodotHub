@@ -93,7 +93,7 @@ fn severity_label(severity: &str) -> String {
 #[command(
     name = "godothub",
     version,
-    about = "GodotHub: Godot version and project management",
+    about = "GOLEM: Godot version and project management",
     before_help = LOGO,
     disable_help_subcommand = false
 )]
@@ -120,7 +120,7 @@ pub enum Commands {
         /// (for example 4.4.1-stable). Defaults to the pin or current version.
         #[arg(long)]
         godot: Option<String>,
-        /// When opening an unregistered folder, add it to GodotHub without asking.
+        /// When opening an unregistered folder, add it to GOLEM without asking.
         #[arg(long)]
         add: bool,
         /// When opening an unregistered folder, don't add it and don't ask.
@@ -172,11 +172,15 @@ const SUBCOMMANDS: [&str; 7] = [
     "open", "run", "versions", "install", "export", "doctor", "help",
 ];
 
+/// A command line is a CLI call only when its first real argument is a command or a help flag,
+/// so a file path or engine argument that happens to be named `run` does not hijack a GUI launch.
 fn looks_like_cli(args: &[String]) -> bool {
-    args.iter().any(|arg| {
-        SUBCOMMANDS.contains(&arg.as_str())
-            || matches!(arg.as_str(), "-h" | "--help" | "-V" | "--version")
-    })
+    args.iter()
+        .find(|arg| !matches!(arg.as_str(), "--console" | "--no-color"))
+        .is_some_and(|arg| {
+            SUBCOMMANDS.contains(&arg.as_str())
+                || matches!(arg.as_str(), "-h" | "--help" | "-V" | "--version")
+        })
 }
 
 pub struct Io<'a> {
@@ -286,7 +290,7 @@ fn run_in(base: &Path, command: Commands, io: &mut Io) -> Result<i32, String> {
 
 fn base_dir() -> Result<PathBuf, String> {
     resolve::data_dir()
-        .ok_or_else(|| "Could not determine the GodotHub data directory".to_string())
+        .ok_or_else(|| "Could not determine the GOLEM data directory".to_string())
 }
 
 fn project_root_from(path: Option<PathBuf>) -> Result<PathBuf, String> {
@@ -402,12 +406,7 @@ fn open_registered(
     let engine = resolve::resolve_engine(base, workspace, &root)?;
 
     let mut args = vec!["--path".to_string(), project.path.clone(), "-e".to_string()];
-    args.extend(
-        project
-            .launch_arguments
-            .split_whitespace()
-            .map(str::to_string),
-    );
+    args.extend(crate::projects::split_launch_args(&project.launch_arguments));
     spawn_detached(&engine.executable_path, &args)?;
     let _ = writeln!(
         io.out,
@@ -460,7 +459,7 @@ fn open_unregistered(
     } else if no_add {
         false
     } else if interactive {
-        prompt_yes_no("Add this project to GodotHub?", io)?
+        prompt_yes_no("Add this project to GOLEM?", io)?
     } else {
         false
     };
@@ -472,7 +471,7 @@ fn open_unregistered(
         )?;
         let _ = writeln!(
             io.out,
-            "{} {} to GodotHub.",
+            "{} {} to GOLEM.",
             green("Added"),
             bold(&project.name)
         );
@@ -662,6 +661,9 @@ fn cmd_export(
         None => presets[0].clone(),
     };
     let output = output.ok_or("Provide an output file with --output <file>.")?;
+    // Godot resolves a relative path against the project, so pin it to the shell's folder first;
+    // the overwrite check and the export then talk about the same file.
+    let output = std::path::absolute(&output).unwrap_or(output);
     if output.exists() && !overwrite {
         return Err(format!(
             "{} already exists. Pass --overwrite to replace it.",
@@ -939,6 +941,8 @@ mod tests {
     fn looks_like_cli_detects_subcommands_and_help() {
         assert!(looks_like_cli(&["versions".to_string()]));
         assert!(looks_like_cli(&["--help".to_string()]));
+        assert!(looks_like_cli(&["--no-color".to_string(), "versions".to_string()]));
+        assert!(!looks_like_cli(&["C:/games/run".to_string(), "run".to_string()]));
         assert!(!looks_like_cli(&["-psn_0_12345".to_string()]));
         assert!(!looks_like_cli(&[]));
     }
@@ -1086,7 +1090,7 @@ mod tests {
         assert_eq!(help.kind(), clap::error::ErrorKind::DisplayHelp);
         let text = help.to_string();
         assert!(text.starts_with(LOGO));
-        assert!(text.contains("GodotHub: Godot version and project management"));
+        assert!(text.contains("GOLEM: Godot version and project management"));
         assert!(text.contains("Usage: godothub [OPTIONS] [COMMAND]"));
         for name in ["open", "run", "versions", "install", "export", "doctor", "help"] {
             assert!(text.contains(&format!("\n  {name} ")), "missing {name}");
@@ -1178,7 +1182,7 @@ mod tests {
         assert_eq!(
             out,
             format!(
-                "Opening {} in Godot 4.4.1-stable.\nAdded {} to GodotHub.\n",
+                "Opening {} in Godot 4.4.1-stable.\nAdded {} to GOLEM.\n",
                 fx.project_root(),
                 projects[0].name
             )

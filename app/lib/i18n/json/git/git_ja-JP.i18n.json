@@ -285,14 +285,26 @@
   "split_include": "このコミットを含める",
   "split_message": "コミットメッセージ",
   "split_merge_up": "直前のコミットにまとめる",
-  "split_files": "{{count}} 個のファイル",
+  "split_files(plural)": {
+    "other": "${count} 個のファイル"
+  },
   "split_more": "ほか {{count}} 件",
-  "split_confirm": "{{count}} 件のコミットを作成",
-  "split_done": "{{count}} 件のコミットを作成しました。",
-  "split_left_unstaged": "一部だけステージされていた {{count}} 個のファイルは未ステージのままです。変更は作業ツリーに残っています。",
-  "split_stopped": "「{{message}}」で停止しました（{{error}}）。作成済みのコミットは {{count}} 件です（{{landed}}）。残りの変更は作業ツリーにあります。",
+  "split_confirm(plural)": {
+    "other": "${count} 件のコミットを作成"
+  },
+  "split_done(plural)": {
+    "other": "${count} 件のコミットを作成しました。"
+  },
+  "split_left_unstaged(plural)": {
+    "other": "一部だけステージされていた ${count} 個のファイルは未ステージのままです。変更は作業ツリーに残っています。"
+  },
+  "split_stopped(plural)": {
+    "other": "「{{message}}」で停止しました（{{error}}）。作成済みのコミットは ${count} 件です（{{landed}}）。残りの変更は作業ツリーにあります。"
+  },
   "split_stopped_none": "「{{message}}」で停止しました（{{error}}）。コミットは作成されておらず、変更はそのまま残っています。",
-  "split_skipped_empty": "コミットする実質的な変更がないグループが {{count}} 件あったため、スキップしました。改行コードのみの変更などが該当します。",
+  "split_skipped_empty(plural)": {
+    "other": "コミットする実質的な変更がないグループが ${count} 件あったため、スキップしました。改行コードのみの変更などが該当します。"
+  },
   "pr_state_open": "オープン",
   "pr_state_draft": "下書き",
   "pr_state_merged": "マージ済み",
@@ -440,5 +452,28 @@
   "rebase_skipped": "コミットをスキップしました。",
   "precommit_context_changed": "チェック中にプロジェクトまたはブランチが切り替わったため、コミットしませんでした。",
   "rebase_stash_conflict": "リベースは完了しましたが、退避した変更の復元時に {{count}} 件のファイルで競合が発生しました。スタッシュは保持されています。該当ファイルの競合マーカーを解消するか、再度 stash pop を実行してください。",
-  "asset_too_many_pixels": "{{width}} × {{height}} ピクセル（{{size}}）。画像が大きすぎるためプレビューできません。"
+  "asset_too_many_pixels": "{{width}} × {{height}} ピクセル（{{size}}）。画像が大きすぎるためプレビューできません。",
+  "pushing": "Pushing…",
+  "pulling": "Pulling…",
+  "no_current_branch": "There is no current branch.",
+  "no_remote_configured": "No git remote is configured for this project",
+  "worktree_open_editor": "Open in Godot",
+  "history_capped": "Showing the latest {{count}} commits",
+  "delete_branch_title": "Delete {{branch}}?",
+  "delete_branch_desc": "The branch is removed from this repository. Commits that exist only on this branch can be lost.",
+  "drop_stash_title": "Drop {{stash}}?",
+  "drop_stash_desc": "The stashed changes are deleted and cannot be brought back.",
+  "discard_all_confirm_title": "Discard all changes?",
+  "discard_all_confirm_desc": "Your uncommitted changes are put in a stash first, so you can bring them back from the Branches tab.",
+  "sync_no_remote": "Add a remote to sync this repository.",
+  "sync_detached": "Sync needs a branch, but HEAD is detached.",
+  "group_action_filtered": "Clear the filter to stage or unstage everything",
+  "commit_nothing": "There are no changes to commit",
+  "merge_resolved_hint": "All conflicts are resolved. Commit to finish the merge.",
+  "markers_left_title": "Conflict markers are still in the file",
+  "markers_left_desc": "{{file}} still has conflict markers (<<<<<<< or >>>>>>>). Mark it as resolved anyway?",
+  "markers_left_confirm": "Mark as resolved",
+  "operation_busy": "Another git operation is still running. Try again in a moment.",
+  "snapshot_rollback_dirty_kept": "The changes that were not committed at the time could not be put back. They are still saved as snapshot {{id}}.",
+  "snapshot_rollback_moved": "The branch has moved since the snapshot, so the restored files show as changes against it. Review them before committing."
 }

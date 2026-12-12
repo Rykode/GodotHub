@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../design/design.dart';
@@ -83,6 +84,28 @@ extension ProjectTodoCopy on ProjectTodo {
     priority: priority != null ? priority() : this.priority,
     checklist: checklist ?? this.checklist,
     completedAt: completedAt,
+  );
+}
+
+/// Keeps the fields the user did not touch in the edit modal at their current (live) value, so an edit
+/// opened from an older snapshot does not undo a status change or checklist tick made meanwhile.
+ProjectTodo mergeEditedTodo({required ProjectTodo original, required ProjectTodo edited, required ProjectTodo live}) {
+  T pick<T>(T before, T after, T now) => before == after ? now : after;
+  return ProjectTodo(
+    id: live.id,
+    title: pick(original.title, edited.title, live.title),
+    status: pick(original.status, edited.status, live.status),
+    area: pick(original.area, edited.area, live.area),
+    dueDate: pick(original.dueDate, edited.dueDate, live.dueDate),
+    description: pick(original.description, edited.description, live.description),
+    createdAt: live.createdAt,
+    number: live.number,
+    link: pick(original.link, edited.link, live.link),
+    source: live.source,
+    closedBy: live.closedBy,
+    priority: pick(original.priority, edited.priority, live.priority),
+    checklist: listEquals(original.checklist, edited.checklist) ? live.checklist : edited.checklist,
+    completedAt: live.completedAt,
   );
 }
 

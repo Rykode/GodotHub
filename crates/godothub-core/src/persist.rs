@@ -7,7 +7,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use crate::error::AppResult;
+use crate::error::{AppError, AppResult};
 
 pub fn read_json<T: DeserializeOwned + Default>(path: &Path) -> T {
     read_json_opt(path).unwrap_or_default()
@@ -70,7 +70,8 @@ fn write_with_backup(path: &Path, json: &[u8], private: bool) -> AppResult<()> {
         if previous == json {
             return Ok(());
         }
-        if !previous.is_empty() && backup_due(path) {
+        // Never rotate unparseable bytes over a good backup.
+        if !previous.is_empty() && serde_json::from_slice::<Value>(&previous).is_ok() && backup_due(path) {
             let _ = write_bytes_with(&backup_path(path), &previous, private);
         }
     }
@@ -120,6 +121,48 @@ fn create_file(path: &Path, private: bool) -> std::io::Result<File> {
     {
         let _ = private;
         File::create(path)
+    }
+}
+
+/// Err when the file exists but cannot be read (locked, permissions, not a file). A missing
+/// file is Ok. Use before a read-modify-write so a failed read is never mistaken for "empty".
+pub fn ensure_readable(path: &Path) -> AppResult<()> {
+    match fs::read(path) {
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(AppError::Message(format!("could not read {}: {e}", path.display()))),
+    }
+}
+
+/// Copies a file whose contents are not valid JSON to `<name>.corrupt` so a deliberate overwrite
+/// (a user save, a reset) does not destroy the only copy of the bytes.
+pub fn quarantine_if_unparseable(path: &Path) {
+    if let Ok(bytes) = fs::read(path) {
+        if !bytes.is_empty() && serde_json::from_slice::<Value>(&bytes).is_err() {
+            let _ = fs::write(sibling(path, ".corrupt"), bytes);
+        }
+    }
+}
+
+/// Copies the current bytes to `<name>.corrupt-<unix seconds>` before they are replaced.
+fn quarantine_bytes(path: &Path) {
+    let Ok(bytes) = fs::read(path) else { return };
+    if bytes.is_empty() {
+        return;
+    }
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let _ = fs::write(sibling(path, &format!(".corrupt-{stamp}")), bytes);
+}
+
+/// Reads a file that may not exist. `Ok(None)` only when it is missing; any other failure is an Err.
+pub fn read_string_strict(path: &Path) -> AppResult<Option<String>> {
+    match fs::read_to_string(path) {
+        Ok(s) => Ok(Some(s)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(AppError::Message(format!("could not read {}: {e}", path.display()))),
     }
 }
 
@@ -302,7 +345,14 @@ where
 {
     let lock = file_lock(path);
     let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
-    let mut value: T = load_json(path).value;
+    ensure_readable(path)?;
+    let loaded = load_json::<T>(path);
+    // Neither the file nor its backup fits the type, so nothing usable is lost: keep the bytes
+    // aside and start from defaults instead of failing every later save.
+    if loaded.status == LoadStatus::Corrupt {
+        quarantine_bytes(path);
+    }
+    let mut value: T = loaded.value;
     mutate(&mut value);
     write_json_with_backup(path, &value)?;
     Ok(value)
@@ -396,6 +446,34 @@ mod tests {
         fs::write(&backup_path(&path), b"also garbage").unwrap();
         let loaded = load_json::<Counter>(&path);
         assert_eq!(loaded.status, LoadStatus::Corrupt);
+    }
+
+    #[test]
+    fn update_json_keeps_the_bytes_aside_when_nothing_is_recoverable() {
+        let dir = scratch("upd-corrupt");
+        let path = dir.join("c.json");
+        fs::write(&path, b"garbage").unwrap();
+        fs::write(&backup_path(&path), b"also garbage").unwrap();
+        let saved = update_json::<Counter, _>(&path, |c| c.n += 1).unwrap();
+        assert_eq!(saved.n, 1);
+        let kept: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().contains(".corrupt-"))
+            .collect();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(fs::read(kept[0].path()).unwrap(), b"garbage");
+    }
+
+    #[test]
+    fn corrupt_bytes_do_not_replace_good_backup() {
+        let path = scratch("bak-keep").join("c.json");
+        write_json_with_backup(&path, &Counter { schema_version: 1, n: 1 }).unwrap();
+        write_json_with_backup(&path, &Counter { schema_version: 1, n: 2 }).unwrap();
+        let good = fs::read(&backup_path(&path)).unwrap();
+        fs::write(&path, b"{ broken").unwrap();
+        write_json_with_backup(&path, &Counter { schema_version: 1, n: 3 }).unwrap();
+        assert_eq!(fs::read(&backup_path(&path)).unwrap(), good);
     }
 
     #[test]

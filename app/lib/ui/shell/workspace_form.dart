@@ -1,9 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../design/design.dart';
-import '../core/interaction.dart';
 import '../core/i18n.dart';
-import '../../motion/motion.dart';
+import '../reusables/labelled_field.dart';
 import 'workspace_pickers.dart';
 
 @immutable
@@ -176,10 +175,7 @@ class GhWorkspaceForm extends StatelessWidget {
         ),
         if (error != null) ...[
           SizedBox(height: theme.space(2)),
-          Text(
-            error,
-            style: theme.text(size: GhTextSize.x2s, color: theme.dangerText),
-          ),
+          GhFieldMessage(error, error: true, inset: false),
         ],
       ],
     );
@@ -261,24 +257,10 @@ class _NameInput extends StatefulWidget {
 
 class _NameInputState extends State<_NameInput> {
   late final TextEditingController _controller = TextEditingController(text: widget.value);
-  FocusNode? _own;
-  bool _focused = false;
-
-  FocusNode get _node => widget.focusNode ?? (_own ??= FocusNode(debugLabel: 'GhWorkspaceForm name'));
-
-  @override
-  void initState() {
-    super.initState();
-    _node.addListener(_onFocus);
-  }
 
   @override
   void didUpdateWidget(_NameInput oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.focusNode != widget.focusNode) {
-      (oldWidget.focusNode ?? _own)?.removeListener(_onFocus);
-      _node.addListener(_onFocus);
-    }
     if (widget.value != _controller.text) {
       _controller.value = TextEditingValue(
         text: widget.value,
@@ -289,65 +271,24 @@ class _NameInputState extends State<_NameInput> {
 
   @override
   void dispose() {
-    _node.removeListener(_onFocus);
     _controller.dispose();
-    _own?.dispose();
     super.dispose();
-  }
-
-  void _onFocus() {
-    final has = _node.hasFocus;
-    if (has == _focused) {
-      return;
-    }
-    setState(() => _focused = has);
-    if (!has) {
-      widget.onBlur?.call();
-    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = GhTheme.of(context);
-    final motion = GhMotion.of(context);
-    final focused = _focused || (GhForcedStates.maybeOf(context)?.focused ?? false);
-    final hasError = widget.error != null;
-    final border = hasError
-        ? theme.danger.withValues(alpha: 0.6)
-        : focused
-        ? theme.accentDim
-        : theme.outline.withValues(alpha: 0.5);
-    final style = theme.text(size: GhTextSize.sm, color: theme.ink);
-    return GhAnimatedBox(
-      duration: motion.css(GhDurations.interactive),
-      color: theme.base,
-      borderRadius: BorderRadius.circular(theme.radiusBtn),
-      border: Border.all(color: border),
-      boxShadow: const [],
-      padding: EdgeInsets.symmetric(horizontal: theme.space(3.5), vertical: theme.space(2.5)),
-      child: Semantics(
-        label: widget.label,
-        textField: true,
-        hint: widget.error,
-        child: Material(
-          type: MaterialType.transparency,
-          child: TextField(
-            onSubmitted: (_) => widget.onSubmit?.call(),
-            onEditingComplete: () {},
-            controller: _controller,
-            focusNode: _node,
-            autofocus: widget.autofocus,
-            onChanged: widget.onChanged,
-            style: style,
-            maxLines: 1,
-            cursorColor: theme.caret,
-            cursorWidth: 1,
-            decoration: InputDecoration.collapsed(
-              hintText: widget.placeholder,
-              hintStyle: style.copyWith(color: theme.placeholder),
-            ),
-          ),
-        ),
+    return GhFieldScope(
+      label: widget.label,
+      describedBy: widget.error,
+      invalid: widget.error != null,
+      child: GhFieldInput(
+        controller: _controller,
+        focusNode: widget.focusNode,
+        placeholder: widget.placeholder,
+        autofocus: widget.autofocus,
+        onChanged: widget.onChanged,
+        onSubmitted: (_) => widget.onSubmit?.call(),
+        onBlur: widget.onBlur,
       ),
     );
   }

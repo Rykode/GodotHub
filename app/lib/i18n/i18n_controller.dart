@@ -21,7 +21,7 @@ class GhI18n extends ChangeNotifier {
 
   String get language => _language;
   bool get rtlLayout => _rtlLayout;
-  TextDirection get textDirection => ghTextDirectionOf(_language);
+  TextDirection get textDirection => ghStringsTextDirection(_language);
   TextDirection get layoutDirection => ghLayoutDirection(_language, rtlLayout: _rtlLayout);
   AppLocale get locale => ghAppLocaleFor(_language) ?? AppLocale.enUs;
 

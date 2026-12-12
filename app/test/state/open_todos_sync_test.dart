@@ -83,9 +83,7 @@ void main() {
       await settle();
       expect(UiPrefsStore.instance.getItem(todoDueNotifiedKey), isNull);
 
-      await container.read(settingsProvider.notifier).save(
-        settingsWith(projectTodosEnabled: true, desktopNotificationsEnabled: true),
-      );
+      await container.read(settingsProvider.notifier).save(settingsWith(projectTodosEnabled: true, desktopNotificationsEnabled: true));
       await settle();
       expect(notified()['date'], today);
       expect(notified()['ids'], ['p1:overdue', 'p1:today']);
@@ -97,7 +95,13 @@ void main() {
     });
 
     test('a stale notified record from another day is ignored', () {
-      UiPrefsStore.instance.setItem(todoDueNotifiedKey, jsonEncode({'date': '1999-01-01', 'ids': ['p1:a']}));
+      UiPrefsStore.instance.setItem(
+        todoDueNotifiedKey,
+        jsonEncode({
+          'date': '1999-01-01',
+          'ids': ['p1:a'],
+        }),
+      );
       checkDueTodos(OpenTodosSnapshot(todos: [open('p1', 'a', due: '2000-01-01')], loaded: true));
       expect(notified()['ids'], ['p1:a']);
       expect(notified()['date'], localDateValue());

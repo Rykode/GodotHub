@@ -794,7 +794,6 @@ class _NumberFlowState extends State<_NumberFlow> with SingleTickerProviderState
     final flow = _flow!;
     return Semantics(
       label: flow.data.text,
-      image: true,
       child: _FlowView(flow: flow, version: flow.version),
     );
   }

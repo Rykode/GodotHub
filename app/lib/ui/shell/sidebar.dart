@@ -335,6 +335,9 @@ class _GhSidebarState extends State<GhSidebar> {
   }
 
   void _onStripDown(PointerDownEvent event) {
+    if (event.kind == PointerDeviceKind.mouse && event.buttons & kPrimaryMouseButton == 0) {
+      return;
+    }
     final now = event.timeStamp;
     final last = _lastDown;
     _lastDown = now;
@@ -356,7 +359,7 @@ class _GhSidebarState extends State<GhSidebar> {
     widget.onWidthChanged?.call(_width);
   }
 
-  void _onStripMove(PointerMoveEvent event, bool rtl) {
+  void _onStripMove(PointerMoveEvent event, bool rtl, double scale) {
     if (!_dragging) {
       return;
     }
@@ -364,7 +367,7 @@ class _GhSidebarState extends State<GhSidebar> {
       _finishDrag();
       return;
     }
-    final delta = event.position.dx - _startX;
+    final delta = (event.position.dx - _startX) / scale;
     final next = _startWidth + (rtl ? -delta : delta);
     setState(() => _width = GhSidebar.clampWidth(next.roundToDouble()));
   }
@@ -398,7 +401,8 @@ class _GhSidebarState extends State<GhSidebar> {
     final motion = GhMotion.of(context);
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final overhang = theme.space(4);
-    final target = _collapsed ? GhSidebar.collapsedWidth : _width;
+    final scale = _widthScale(theme);
+    final target = _collapsed ? GhSidebar.collapsedWidth : _width * scale;
     return TweenAnimationBuilder<double>(
       tween: Tween(end: target),
       duration: _dragging ? Duration.zero : motion.css(GhSidebar.widthDuration),
@@ -423,7 +427,7 @@ class _GhSidebarState extends State<GhSidebar> {
                 child: Stack(
                   clipBehavior: Clip.none,
                   children: [
-                    PositionedDirectional(start: 0, top: 0, bottom: 0, width: width, child: _panel(context, theme, width)),
+                    PositionedDirectional(start: 0, top: 0, bottom: 0, width: width, child: _panel(context, theme, width, scale)),
                     if (_collapsed)
                       PositionedDirectional(
                         top: theme.space(2),
@@ -447,7 +451,7 @@ class _GhSidebarState extends State<GhSidebar> {
                         bottom: 0,
                         end: overhang - theme.space(3.5),
                         width: theme.space(7),
-                        child: _strip(context, theme, rtl),
+                        child: _strip(context, theme, rtl, scale),
                       ),
                   ],
                 ),
@@ -459,7 +463,10 @@ class _GhSidebarState extends State<GhSidebar> {
     );
   }
 
-  Widget _strip(BuildContext context, GhTheme theme, bool rtl) {
+  /// The sidebar widens with the text size, so labels that fit at 100% still fit at 130%.
+  double _widthScale(GhTheme theme) => theme.fontScale.clamp(1.0, 1.3);
+
+  Widget _strip(BuildContext context, GhTheme theme, bool rtl, double scale) {
     return Semantics(
       container: true,
       child: MouseRegion(
@@ -472,7 +479,7 @@ class _GhSidebarState extends State<GhSidebar> {
         child: Listener(
           behavior: HitTestBehavior.opaque,
           onPointerDown: _onStripDown,
-          onPointerMove: (event) => _onStripMove(event, rtl),
+          onPointerMove: (event) => _onStripMove(event, rtl, scale),
           onPointerUp: (_) => _onStripEnd(),
           onPointerCancel: (_) => _onStripEnd(),
           child: GhResizeKnob(
@@ -480,15 +487,15 @@ class _GhSidebarState extends State<GhSidebar> {
             dragging: _dragging,
             hovered: _edgeHovered,
             offsetY: _knobY != null && !widget.fixedResizeKnob ? _knobY! : 0.0,
-            width: _width,
+            width: _width * scale,
           ),
         ),
       ),
     );
   }
 
-  Widget _panel(BuildContext context, GhTheme theme, double width) {
-    final layoutWidth = math.max(width, _collapsed ? GhSidebar.collapsedWidth : _width);
+  Widget _panel(BuildContext context, GhTheme theme, double width, double scale) {
+    final layoutWidth = math.max(width, _collapsed ? GhSidebar.collapsedWidth : _width * scale);
     final radius = widget.connected ? BorderRadius.zero : BorderRadius.circular(theme.radiusCard);
     final decoration = BoxDecoration(
       color: theme.raised,
@@ -520,7 +527,7 @@ class _GhSidebarState extends State<GhSidebar> {
       children: [
         if (!collapsed)
           SizedBox(
-            height: theme.space(14),
+            height: theme.space(14) * _widthScale(theme),
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: theme.space(3)),
               child: Row(
@@ -574,7 +581,14 @@ class _GhSidebarState extends State<GhSidebar> {
             ),
           ),
         ),
-        Padding(padding: EdgeInsets.all(theme.space(3)), child: _footer(context, theme)),
+        // Capped and scrollable so a stack of pills cannot push the nav list out of a short window.
+        ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: math.max(theme.space(24), MediaQuery.sizeOf(context).height * 0.4)),
+          child: SingleChildScrollView(
+            padding: EdgeInsets.all(theme.space(3)),
+            child: _footer(context, theme),
+          ),
+        ),
       ],
     );
   }
@@ -717,7 +731,7 @@ class _GhSidebarState extends State<GhSidebar> {
                   ),
                   if (widget.onDismissSurvey != null) ...[
                     SizedBox(width: theme.space(1)),
-                    _SquareIconButton(icon: GhIcons.x, semanticLabel: 'Dismiss survey', onPressed: widget.onDismissSurvey!),
+                    _SquareIconButton(icon: GhIcons.x, semanticLabel: ghTrOr(context, 'dismiss_survey', 'Dismiss survey'), onPressed: widget.onDismissSurvey!),
                   ],
                 ],
               ),
@@ -740,7 +754,7 @@ class _GhSidebarState extends State<GhSidebar> {
                   ),
                   if (widget.onDismissRebrand != null) ...[
                     SizedBox(width: theme.space(1)),
-                    _SquareIconButton(icon: GhIcons.x, semanticLabel: 'Dismiss GOLEM announcement', onPressed: widget.onDismissRebrand!),
+                    _SquareIconButton(icon: GhIcons.x, semanticLabel: ghTrOr(context, 'dismiss_announcement', 'Dismiss GOLEM announcement'), onPressed: widget.onDismissRebrand!),
                   ],
                 ],
               ),
@@ -819,7 +833,7 @@ class _MenuTitle extends StatelessWidget {
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(theme.space(2), theme.space(1), theme.space(2), theme.space(0.5) + 6),
       child: Text(
-        'The Menu',
+        ghTrOr(context, 'sidebar_menu_title', 'The Menu'),
         maxLines: 1,
         style: theme
             .text(size: GhTextSize.sm, weight: FontWeight.w800, color: theme.mutedText(), lineHeight: 1)

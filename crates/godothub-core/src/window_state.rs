@@ -38,7 +38,12 @@ fn read_root(path: &Path) -> Map<String, Value> {
 pub fn load_from(path: &Path) -> Option<WindowState> {
     let entry = read_root(path).remove(MAIN_WINDOW)?;
     let state: WindowState = serde_json::from_value(entry).ok()?;
-    (state.width > 0 && state.height > 0).then_some(state)
+    // Windows parks a minimized window at -32000; restoring that would open it off every screen.
+    (state.width > 0 && state.height > 0 && on_screen_position(state.x, state.y)).then_some(state)
+}
+
+fn on_screen_position(x: i32, y: i32) -> bool {
+    x > -30000 && y > -30000
 }
 
 pub fn save_to(path: &Path, state: WindowState) -> Result<(), String> {
@@ -52,10 +57,13 @@ pub fn save_to(path: &Path, state: WindowState) -> Result<(), String> {
     entry.insert("maximized".into(), state.maximized.into());
     // The caller always passes the restored (non-maximized) bounds, so a window that was
     // moved to another monitor and then maximized still reopens on that monitor.
-    entry.insert("x".into(), state.x.into());
-    entry.insert("y".into(), state.y.into());
-    entry.insert("prev_x".into(), state.x.into());
-    entry.insert("prev_y".into(), state.y.into());
+    // A minimized window reports a sentinel position; keep the last real one.
+    if on_screen_position(state.x, state.y) {
+        entry.insert("x".into(), state.x.into());
+        entry.insert("y".into(), state.y.into());
+        entry.insert("prev_x".into(), state.x.into());
+        entry.insert("prev_y".into(), state.y.into());
+    }
     entry.entry("visible").or_insert(true.into());
     entry.entry("decorated").or_insert(true.into());
     entry.entry("fullscreen").or_insert(false.into());
@@ -120,6 +128,15 @@ mod tests {
         assert_eq!(load_from(&path), None);
         std::fs::write(&path, r#"{"main":{"width":0,"height":0,"x":0,"y":0,"maximized":false}}"#).unwrap();
         assert_eq!(load_from(&path), None);
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn a_minimized_sentinel_position_is_not_restored_or_saved() {
+        let path = temp_file("sentinel");
+        save_to(&path, WindowState { width: 1200, height: 700, x: 40, y: 50, maximized: false }).unwrap();
+        save_to(&path, WindowState { width: 1200, height: 700, x: -32000, y: -32000, maximized: false }).unwrap();
+        assert_eq!(load_from(&path).map(|s| (s.x, s.y)), Some((40, 50)));
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 

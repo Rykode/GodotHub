@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:godothub/api/opener.dart';
 import 'package:godothub/git/diff_body.dart';
+import 'package:godothub/git/git_actions.dart' show gitShortError;
+import 'package:godothub/git/git_merge_banner.dart' show hasConflictMarkers;
 import 'package:godothub/git/git_sidebar.dart';
 import 'package:godothub/git/git_worktrees.dart';
 import 'package:godothub/logic/open_todos.dart';
@@ -131,7 +133,7 @@ void main() {
       expect(find.text(g('staged_changes')), findsOneWidget);
       expect(find.text('player.gd'), findsOneWidget);
       expect(find.text('enemy.gd'), findsOneWidget);
-      expect(find.text('U'), findsOneWidget);
+      expect(find.text('?'), findsOneWidget);
       expect(find.text('me/game'), findsOneWidget);
       expect(find.text('GitHub'), findsOneWidget);
       expect(find.text('2'), findsWidgets);
@@ -250,6 +252,9 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('git-tab-changes')), buttons: kSecondaryButton);
       await base.settle(tester, 4);
       await tester.tap(find.text(g('discard_all')));
+      await base.settle(tester);
+      expect(repo.calls, isNot(contains('discard-all')), reason: 'asks first');
+      await tester.tap(find.text(g('discard_all')).last);
       await base.settle(tester);
       expect(repo.calls, containsAllInOrder(['stash', 'discard-all']));
       await base.drainToasts(tester);
@@ -788,6 +793,39 @@ void main() {
       await base.settle(tester, 3);
       expect(version, 'v1.2.0');
       expect([for (final n in used!) '${n.category}:${n.text}'], ['fix:Fix jump', 'improve:chore: bump']);
+    });
+  });
+
+  group('diff and conflict helpers', () {
+    test('conflict markers are only found when both ends are there, on lines of their own', () {
+      expect(hasConflictMarkers('a\n<<<<<<< HEAD\nx\n=======\ny\n>>>>>>> topic\nb'), isTrue);
+      expect(hasConflictMarkers('a\r\n<<<<<<< HEAD\r\nx\r\n=======\r\ny\r\n>>>>>>> topic\r\n'), isTrue);
+      expect(hasConflictMarkers('Title\n=======\nbody'), isFalse);
+      expect(hasConflictMarkers('x = "<<<<<<< not a marker"'), isFalse);
+    });
+
+    test('an error shows its first meaningful line only', () {
+      expect(gitShortError('CoreError: commit failed\nOn branch main\nnothing to commit'), 'commit failed');
+      expect(gitShortError('\n\n  hook said no  \nmore'), 'hook said no');
+      expect(gitShortError('x' * 300).length, 161);
+    });
+
+    test('tabs in a diff line are four columns wide', () {
+      expect(diffDisplayText('\t\tvar x = 1\r'), '        var x = 1');
+    });
+
+    test('sideways scrolling stays between the line start and the longest line', () {
+      final scroll = DiffHScroll()
+        ..textWidth = 500
+        ..viewWidth = 200;
+      scroll.by(1000);
+      expect(scroll.offset.value, 300);
+      scroll.by(-1000);
+      expect(scroll.offset.value, 0);
+      scroll
+        ..textWidth = 100
+        ..by(50);
+      expect(scroll.offset.value, 0, reason: 'a line that fits does not scroll');
     });
   });
 }

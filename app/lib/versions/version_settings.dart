@@ -8,6 +8,7 @@ import '../api/mise.dart';
 import '../api/opener.dart';
 import '../api/versions.dart';
 import '../design/design.dart';
+import '../logic/friendly_error.dart';
 import '../logic/settings_copy.dart';
 import '../src/rust/api/types.dart';
 import '../state/godot_versions.dart';
@@ -49,18 +50,41 @@ class _GithubTokenFieldState extends ConsumerState<GithubTokenField> {
   TokenTestState _state = TokenTestState.idle;
   String? _message;
   Timer? _reset;
+  Timer? _saveTimer;
+  late ProviderContainer _container;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _container = ProviderScope.containerOf(context);
+  }
 
   @override
   void dispose() {
     _reset?.cancel();
+    if (_saveTimer?.isActive ?? false) _flush();
+    _saveTimer?.cancel();
     _token.dispose();
     super.dispose();
   }
 
+  void _scheduleSave() {
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 700), _flush);
+  }
+
+  void _flush() {
+    _saveTimer?.cancel();
+    _save(_token.text.trim());
+  }
+
   void _save(String value) {
-    final settings = ref.read(settingsProvider).value;
-    if (settings == null) return;
-    ref.read(settingsProvider.notifier).save(copySettings(settings, githubToken: () => value.isEmpty ? null : value)).then<void>((_) {}, onError: (Object e) => ghToasts.reportError(e));
+    final settings = _container.read(settingsProvider).value;
+    if (settings == null || (settings.githubToken ?? '') == value) return;
+    _container
+        .read(settingsProvider.notifier)
+        .save(copySettings(settings, githubToken: () => value.isEmpty ? null : value))
+        .then<void>((_) {}, onError: (Object e) => ghToasts.reportError(e));
   }
 
   Future<void> _test() async {
@@ -79,7 +103,7 @@ class _GithubTokenFieldState extends ConsumerState<GithubTokenField> {
       if (mounted) {
         setState(() {
           _state = TokenTestState.error;
-          _message = _ts('test_failed', args: {'error': '$e'});
+          _message = _ts('test_failed', args: {'error': friendlyError(e)});
         });
       }
     }
@@ -120,7 +144,8 @@ class _GithubTokenFieldState extends ConsumerState<GithubTokenField> {
               controller: _token,
               obscureText: true,
               mono: true,
-              onChanged: _save,
+              onChanged: (_) => _scheduleSave(),
+              onBlur: _flush,
               placeholder: ghTr('setting_token_placeholder'),
               semanticLabel: _ts('github_token_title'),
               background: theme.base,
@@ -166,7 +191,7 @@ class _GithubTokenFieldState extends ConsumerState<GithubTokenField> {
                 child: GhPressable(
                   onPressed: () =>
                       OpenerApi.openUrl('https://github.com/settings/tokens')
-                          .catchError((Object e) => ghToasts.pushToast(GhToastType.error, '$e')),
+                          .catchError((Object e) => ghToasts.pushToast(GhToastType.error, friendlyError(e))),
                   builder: (context, states) => Text(
                     'github.com/settings/tokens',
                     style: help.copyWith(color: states.active ? theme.accentBright : theme.accent, decoration: TextDecoration.underline),
@@ -208,12 +233,18 @@ class _MiseSettingState extends ConsumerState<MiseSetting> {
     },
   );
 
-  void _toggle(AppSettings settings, bool checked) {
-    ref.read(settingsProvider.notifier).save(copySettings(settings, useMise: checked)).then<void>((_) {}, onError: (Object e) => ghToasts.reportError(e));
-    _refresh();
+  Future<void> _toggle(AppSettings settings, bool checked) async {
+    final versions = ref.read(godotVersionsProvider.notifier);
+    try {
+      await ref.read(settingsProvider.notifier).save(copySettings(settings, useMise: checked));
+    } catch (e) {
+      ghToasts.reportError(e);
+      return;
+    }
+    if (mounted) _refresh();
     if (checked) {
-      MiseApi.syncVersions().then((_) => ref.read(godotVersionsProvider.notifier).refreshInstalled()).catchError((Object e) {
-        ghToasts.pushToast(GhToastType.error, '$e');
+      MiseApi.syncVersions().then((_) => versions.refreshInstalled()).catchError((Object e) {
+        ghToasts.pushToast(GhToastType.error, friendlyError(e));
       });
     }
   }
@@ -228,7 +259,7 @@ class _MiseSettingState extends ConsumerState<MiseSetting> {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: theme.space(2),
       children: [
-        GhToggle(checked: settings.useMise, label: _ts('mise_label'), onChanged: (checked) => _toggle(settings, checked)),
+        GhToggle(checked: settings.useMise, label: _ts('mise_label'), onChanged: (checked) => _toggle(settings, checked).ignore()),
         if (settings.useMise)
           Text(
             (status?.available ?? false)
@@ -249,6 +280,7 @@ class DetectedInstallsState {
     this.imported = const {},
     this.loading = true,
     this.importing = false,
+    this.error,
   });
 
   final List<DiscoveredInstall> installs;
@@ -256,6 +288,7 @@ class DetectedInstallsState {
   final Set<String> imported;
   final bool loading;
   final bool importing;
+  final String? error;
 
   DetectedInstallsState copyWith({
     List<DiscoveredInstall>? installs,
@@ -263,12 +296,14 @@ class DetectedInstallsState {
     Set<String>? imported,
     bool? loading,
     bool? importing,
+    String? error,
   }) => DetectedInstallsState(
     installs: installs ?? this.installs,
     selected: selected ?? this.selected,
     imported: imported ?? this.imported,
     loading: loading ?? this.loading,
     importing: importing ?? this.importing,
+    error: error ?? this.error,
   );
 }
 
@@ -287,7 +322,10 @@ class DetectedInstallsNotifier extends Notifier<DetectedInstallsState> {
     try {
       final list = await Api.detectGodotInstalls();
       if (ref.mounted) state = state.copyWith(installs: list, selected: {for (final i in list) i.path});
-    } catch (_) {
+    } catch (e) {
+      final message = friendlyError(e);
+      if (ref.mounted) state = state.copyWith(error: message);
+      ghToasts.pushToast(GhToastType.error, message);
     } finally {
       if (ref.mounted) state = state.copyWith(loading: false);
     }
@@ -313,7 +351,7 @@ class DetectedInstallsNotifier extends Notifier<DetectedInstallsState> {
         if (ref.mounted) state = state.copyWith(imported: {...state.imported, install.path});
         added++;
       } catch (e) {
-        ghToasts.pushToast(GhToastType.error, '${install.name}: $e');
+        ghToasts.pushToast(GhToastType.error, '${install.name}: ${friendlyError(e)}');
       }
     }
     if (!ref.mounted) return added;

@@ -13,6 +13,7 @@ import '../ui/core/i18n.dart';
 import '../ui/core/interaction.dart';
 import '../ui/core/tooltip.dart';
 import '../ui/feedback/confirm_dialog.dart';
+import '../ui/feedback/confirm_removal.dart';
 import '../ui/feedback/modal_shell.dart';
 import '../ui/feedback/toast.dart';
 import '../ui/reusables/modal_kit.dart';
@@ -114,8 +115,9 @@ class _ExportTemplatesModalState extends State<ExportTemplatesModal> {
         if (f.installed) f.name,
     ];
     if (_mutation || names.isEmpty) return;
-    final confirmed = await showGhConfirmDialog(
+    final confirmed = await confirmRemoval(
       context,
+      RemovalConfirm.exportTemplatesRemove,
       title: _tv('export_templates_remove_title'),
       description: _tv('export_templates_remove_desc', args: {'tag': '${widget.tag} ($label)'}),
       confirmLabel: _tv('export_templates_remove_confirm'),

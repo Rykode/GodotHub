@@ -54,7 +54,7 @@ fn run() -> Result<i32, String> {
         return match result {
             Ok(status) => Ok(status.code().unwrap_or(1)),
             Err(e) if !app.is_file() => Err(format!(
-                "GodotHub's files are missing: {}\n\nAntivirus software may have removed them. Check its quarantine, or reinstall the latest release from {RELEASES_URL}\n\n({e})",
+                "GOLEM's files are missing: {}\n\nAntivirus software may have removed them. Check its quarantine, or reinstall the latest release from {RELEASES_URL}\n\n({e})",
                 app.display()
             )),
             Err(e) => Err(format!("Could not start {}: {e}", app.display())),
@@ -78,7 +78,7 @@ fn show_error(message: &str) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
     let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
     let text = wide(message);
-    let caption = wide("GodotHub");
+    let caption = wide("GOLEM");
     unsafe {
         MessageBoxW(std::ptr::null_mut(), text.as_ptr(), caption.as_ptr(), MB_ICONERROR | MB_OK);
     }

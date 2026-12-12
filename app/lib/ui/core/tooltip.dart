@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../design/design.dart';
@@ -45,6 +46,7 @@ class _GhTooltipState extends State<GhTooltip> {
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
     _timer?.cancel();
     _entry?.remove();
     _entry = null;
@@ -56,6 +58,8 @@ class _GhTooltipState extends State<GhTooltip> {
       return;
     }
     _timer?.cancel();
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    HardwareKeyboard.instance.addHandler(_onKey);
     _timer = Timer(widget.delay ?? GhUiSettings.of(context).tooltipDelay, () {
       if (!mounted) {
         return;
@@ -79,8 +83,16 @@ class _GhTooltipState extends State<GhTooltip> {
     });
   }
 
+  bool _onKey(KeyEvent event) {
+    if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
+      _hide();
+    }
+    return false;
+  }
+
   void _hide() {
     _timer?.cancel();
+    HardwareKeyboard.instance.removeHandler(_onKey);
     if (!_shown) {
       return;
     }

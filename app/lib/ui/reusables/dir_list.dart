@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../api/api.dart';
 import '../../design/design.dart';
 import '../controls/checkbox.dart';
+import '../core/bidi.dart';
 import '../core/i18n.dart';
 import '../core/interaction.dart';
 import '../core/tooltip.dart';
@@ -98,7 +99,7 @@ class _GhDirListState extends State<GhDirList> {
   Widget build(BuildContext context) {
     final theme = GhTheme.of(context);
     final label = widget.defaultLabel ?? ghTr('default_folder');
-    final makeDefaultLabel = ghTr('make_this_default', args: {'label': label.toLowerCase()});
+    final makeDefaultLabel = ghTr('make_this_default', args: {'label': ghHasLetterCase(label) ? label.toLowerCase() : label});
     if (single) {
       final dir = dirs.firstOrNull;
       return Row(
@@ -137,6 +138,8 @@ class _GhDirListState extends State<GhDirList> {
 
   Widget _row(BuildContext context, GhTheme theme, String dir, String makeDefaultLabel) {
     final isDefault = onSetDefault != null && defaultDir == dir;
+    final badgeText = ghTr('default_folder');
+    final defaultBadge = ghHasLetterCase(badgeText) ? badgeText.toUpperCase() : badgeText;
     return Container(
       key: ValueKey(dir),
       decoration: BoxDecoration(
@@ -168,11 +171,17 @@ class _GhDirListState extends State<GhDirList> {
                     child: GhPressable(
                       onPressed: () => Api.openProjectFolder(dir).catchError((Object _) {}),
                       semanticLabel: '${ghTr('open_folder')}: $dir',
-                      builder: (context, states) => Text(
-                        dir,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.text(size: GhTextSize.xs, mono: true, color: states.highlighted ? theme.accentBright : theme.ink),
+                      builder: (context, states) => Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: Text(
+                            dir,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.text(size: GhTextSize.xs, mono: true, color: states.highlighted ? theme.accentBright : theme.ink),
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -185,8 +194,13 @@ class _GhDirListState extends State<GhDirList> {
                       borderRadius: BorderRadius.circular(theme.radiusMd),
                     ),
                     child: Text(
-                      ghTr('default_folder').toUpperCase(),
-                      style: theme.text(size: GhTextSize.x4s, weight: GhWeight.bold, color: theme.accentBright, letterSpacingEm: 0.05),
+                      defaultBadge,
+                      style: theme.text(
+                        size: GhTextSize.x4s,
+                        weight: GhWeight.bold,
+                        color: theme.accentBright,
+                        letterSpacingEm: ghHasLetterCase(defaultBadge) ? 0.05 : 0,
+                      ),
                     ),
                   ),
                 Row(

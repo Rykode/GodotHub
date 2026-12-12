@@ -12,7 +12,6 @@ import 'negative_margin.dart';
 import '../core/i18n.dart';
 import '../../motion/motion.dart';
 
-const double _thumbOffset = 16;
 
 class _StepIntent extends Intent {
   const _StepIntent(this.direction, {this.big = false});
@@ -208,7 +207,7 @@ class _GhSliderState extends State<GhSlider> {
     final track = LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        final thumbLeft = (percent / 100) * width - (percent / 100) * _thumbOffset;
+        final thumbLeft = (percent / 100) * (width - theme.space(4));
         return SizedBox(
           height: wrapperHeight,
           width: width,

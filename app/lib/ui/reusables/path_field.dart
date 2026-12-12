@@ -53,11 +53,30 @@ String _parentOf(String path) {
 /// The validation message for [raw] as a [kind] path, or null when it is
 /// usable. Touches the file system once, so call it when the user commits a
 /// value (Enter, Browse, Apply, submitting the form), not on every keystroke.
-String? ghPathError(String raw, GhPathKind kind, {bool required = true, List<String> extensions = const []}) {
+String? ghPathError(String raw, GhPathKind kind, {bool required = true, List<String> extensions = const []}) =>
+    _pathError(raw, kind, required, extensions, FileSystemEntity.typeSync);
+
+/// Same as [ghPathError] without blocking the UI isolate, which matters for a network (UNC) path that may never answer.
+Future<String?> ghPathErrorAsync(String raw, GhPathKind kind, {bool required = true, List<String> extensions = const []}) async {
+  final path = ghNormalizePath(raw);
+  final types = <String, FileSystemEntityType>{};
+  if (path.isNotEmpty && _isAbsolute(path)) {
+    types[path] = await FileSystemEntity.type(path);
+    if (kind == GhPathKind.newFile) types[_parentOf(path)] = await FileSystemEntity.type(_parentOf(path));
+  }
+  return _pathError(raw, kind, required, extensions, (p) => types[p] ?? FileSystemEntityType.notFound);
+}
+
+bool _isUnc(String raw) {
+  final path = ghNormalizePath(raw);
+  return Platform.isWindows && (path.startsWith(r'\\') || path.startsWith('//'));
+}
+
+String? _pathError(String raw, GhPathKind kind, bool required, List<String> extensions, FileSystemEntityType Function(String) typeOf) {
   final path = ghNormalizePath(raw);
   if (path.isEmpty) return required ? ghTr('path_error_required') : null;
   if (!_isAbsolute(path)) return ghTr('path_error_relative');
-  final type = FileSystemEntity.typeSync(path);
+  final type = typeOf(path);
   switch (kind) {
     case GhPathKind.folder:
       if (type == FileSystemEntityType.notFound) return ghTr('path_error_folder_not_found');
@@ -70,7 +89,7 @@ String? ghPathError(String raw, GhPathKind kind, {bool required = true, List<Str
       }
     case GhPathKind.newFile:
       if (type == FileSystemEntityType.directory) return ghTr('path_error_not_a_file');
-      if (FileSystemEntity.typeSync(_parentOf(path)) != FileSystemEntityType.directory) return ghTr('path_error_parent_missing');
+      if (typeOf(_parentOf(path)) != FileSystemEntityType.directory) return ghTr('path_error_parent_missing');
   }
   return null;
 }
@@ -198,7 +217,29 @@ class _GhPathFieldState extends State<GhPathField> {
     if (!_node.hasFocus && widget.controller.text.trim().isNotEmpty && widget.controller.text != _committed) _validate();
   }
 
+  int _check = 0;
+
+  /// A UNC path is checked off the UI isolate, so a dead share does not freeze the window. Returns whether
+  /// the path is fine once the check is done.
+  Future<bool> _validateUnc() async {
+    final raw = widget.controller.text;
+    final check = ++_check;
+    final error = await ghPathErrorAsync(raw, widget.kind, required: widget.required, extensions: widget.extensions);
+    if (!mounted || check != _check) return false;
+    setState(() {
+      _touched = true;
+      _error = error;
+    });
+    return error == null;
+  }
+
+  bool get _asyncCheck => widget.validator == null && _isUnc(widget.controller.text);
+
   String? _validate() {
+    if (_asyncCheck) {
+      _validateUnc().ignore();
+      return null;
+    }
     final validator = widget.validator;
     final error = validator != null
         ? validator(widget.controller.text)
@@ -212,6 +253,13 @@ class _GhPathFieldState extends State<GhPathField> {
 
   bool _commit() {
     if (!widget.enabled) return false;
+    if (_asyncCheck) {
+      final path = ghNormalizePath(widget.controller.text);
+      _validateUnc().then((ok) {
+        if (ok && mounted) _accept(path);
+      }).ignore();
+      return false;
+    }
     if (_validate() != null) return false;
     _accept(ghNormalizePath(widget.controller.text));
     return true;
@@ -219,6 +267,15 @@ class _GhPathFieldState extends State<GhPathField> {
 
   void _submit() {
     final path = ghNormalizePath(widget.controller.text);
+    if (_asyncCheck) {
+      _validateUnc().then((ok) {
+        if (ok && mounted) {
+          _accept(path);
+          widget.onSubmitted?.call(path);
+        }
+      }).ignore();
+      return;
+    }
     if (_commit()) widget.onSubmitted?.call(path);
   }
 

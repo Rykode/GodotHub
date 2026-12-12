@@ -804,9 +804,9 @@ class _OnboardingCloudBackupState extends State<OnboardingCloudBackup> {
       (modal) => GitAuthModal(
         provider: 'github',
         onClose: () => Navigator.of(modal).pop(),
+        // the modal shows its success state and closes itself a moment later
         onConnected: (username) {
           if (mounted) setState(() => _gitUser = username);
-          Navigator.of(modal).pop();
         },
       ),
     ).ignore();

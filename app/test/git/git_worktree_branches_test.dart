@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:godothub/git/git_actions.dart' show gitTr;
 import 'package:godothub/git/git_branch_menu.dart';
 import 'package:godothub/git/git_controller.dart';
 import 'package:godothub/git/git_sidebar.dart';
@@ -145,6 +146,11 @@ void main() {
     await base.settle(tester, 6);
   }
 
+  Future<void> confirmDelete(WidgetTester tester) async {
+    await tester.tap(find.text(g('delete_branch')).last);
+    await base.settle(tester, 6);
+  }
+
   group('badge', () {
     testWidgets('a branch checked out in a worktree shows a worktree badge and its path', (tester) async {
       await pump(tester, repoWith());
@@ -212,7 +218,7 @@ void main() {
     testWidgets("'Open in Godot' on that row launches the worktree path", (tester) async {
       final repo = await pump(tester, repoWith());
       launches();
-      await tapAction(tester, 'feature', ghTr('open_editor'));
+      await tapAction(tester, 'feature', gitTr('worktree_open_editor'));
       expect(repo.calls.where((c) => c.startsWith('wt-switch:')), ['wt-switch:C:/games/demo-feature']);
       expect(events, [
         'switched:C:/games/demo-feature',
@@ -224,7 +230,7 @@ void main() {
     testWidgets('a project in a subfolder opens the same subfolder of the worktree', (tester) async {
       final repo = await pump(tester, repoWith(), project: projectAt('p1', 'C:/games/demo/game'));
       launches();
-      await tapAction(tester, 'feature', ghTr('open_editor'));
+      await tapAction(tester, 'feature', gitTr('worktree_open_editor'));
       expect(repo.calls, contains('wt-switch:C:/games/demo-feature/game'));
       expect(events, ['switched:C:/games/demo-feature/game', 'open:p1:true']);
       await base.drainToasts(tester);
@@ -236,7 +242,7 @@ void main() {
         'crateApiProjectsOpenProject',
         ({required String id, required bool editor, bool? console}) async => throw 'Godot 4.3 is broken',
       );
-      await tapAction(tester, 'feature', ghTr('open_editor'));
+      await tapAction(tester, 'feature', gitTr('worktree_open_editor'));
       expect(find.textContaining('is broken'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await base.drainToasts(tester);
@@ -249,7 +255,7 @@ void main() {
         'crateApiGitGitWorktreeSwitch',
         ({required String path, required String worktreePath}) async => throw 'Worktree directory does not exist',
       );
-      await tapAction(tester, 'feature', ghTr('open_editor'));
+      await tapAction(tester, 'feature', gitTr('worktree_open_editor'));
       expect(find.textContaining('does not exist'), findsOneWidget);
       expect(events, isEmpty);
       await base.drainToasts(tester);
@@ -258,7 +264,7 @@ void main() {
     testWidgets('there is no Open in Godot where the app cannot switch worktrees', (tester) async {
       await pump(tester, repoWith(), canSwitch: false);
       await hover(tester, row('feature'));
-      expect(find.bySemanticsLabel(ghTr('open_editor')), findsNothing);
+      expect(find.bySemanticsLabel(gitTr('worktree_open_editor')), findsNothing);
       expect(badge, findsOneWidget, reason: 'the badge still shows');
       await base.drainToasts(tester);
     });
@@ -364,6 +370,7 @@ void main() {
     testWidgets('deleting a branch checked out in another worktree explains why and does not call git', (tester) async {
       final repo = await pump(tester, repoWith());
       await tapAction(tester, 'feature', g('delete_branch'));
+      await confirmDelete(tester);
       expect(find.text(g('delete_refused_worktree', {'branch': 'feature', 'path': 'C:/games/demo-feature'})), findsOneWidget);
       expect(repo.calls.where((c) => c.startsWith('delete:')), isEmpty);
       await base.drainToasts(tester);
@@ -406,6 +413,7 @@ void main() {
       await base.settle(tester, 6);
       expect(find.text(g('switch_refused_worktree', {'branch': 'feature', 'path': 'D:/elsewhere/feature'})), findsOneWidget);
       await tapAction(tester, 'solo', g('delete_branch'));
+      await confirmDelete(tester);
       expect(find.text(g('delete_refused_worktree', {'branch': 'solo', 'path': 'D:/other/solo'})), findsOneWidget);
       expect(repo.calls, isNot(contains('switch:feature')));
       await base.drainToasts(tester);
@@ -431,7 +439,7 @@ void main() {
       await hover(tester, row('solo'));
       expect(find.bySemanticsLabel(g('create_worktree_from_branch')), findsNothing);
       await hover(tester, row('feature'));
-      expect(find.bySemanticsLabel(ghTr('open_editor')), findsNothing);
+      expect(find.bySemanticsLabel(gitTr('worktree_open_editor')), findsNothing);
       // the branch behaves as before: git is asked, and its answer is shown
       await tester.tap(find.descendant(of: row('feature'), matching: find.text('feature')));
       await base.settle(tester, 6);

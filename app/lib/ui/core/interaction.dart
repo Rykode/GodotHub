@@ -9,6 +9,7 @@ import '../../design/design.dart';
 import '../../motion/ease.dart';
 import '../../motion/intro.dart';
 import '../../motion/motion.dart';
+import 'tooltip.dart';
 
 @immutable
 class GhStates {
@@ -252,7 +253,7 @@ class _GhPressableState extends State<GhPressable> {
     );
     final tooltip = widget.tooltip;
     if (tooltip != null && tooltip.isNotEmpty) {
-      child = Tooltip(message: tooltip, excludeFromSemantics: true, child: child);
+      child = GhTooltip(message: tooltip, child: child);
     }
     child = GhNoDrag(child: child);
     if (GhIntroItem.participates(context)) {

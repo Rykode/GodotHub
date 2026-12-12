@@ -93,10 +93,34 @@ fn is_word_char(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
 }
 
+/// True when the end of `text` sits inside an unclosed string literal.
+fn ends_inside_string(text: &str) -> bool {
+    let mut open: Option<char> = None;
+    let mut escaped = false;
+    for c in text.chars() {
+        match open {
+            Some(q) => {
+                if escaped {
+                    escaped = false;
+                } else if c == '\\' {
+                    escaped = true;
+                } else if c == q {
+                    open = None;
+                }
+            }
+            None if c == '"' || c == '\'' => open = Some(c),
+            None => {}
+        }
+    }
+    open.is_some()
+}
+
 fn has_comment_marker(before: &str) -> bool {
     let trimmed = before.trim_end();
-    if trimmed.ends_with('#') || trimmed.ends_with("//") || trimmed.ends_with("/*") {
-        return true;
+    for marker in ["#", "//", "/*"] {
+        if let Some(head) = trimmed.strip_suffix(marker) {
+            return !ends_inside_string(head);
+        }
     }
     let content = trimmed.trim_start();
     !content.is_empty() && content.chars().all(|c| c == '*')
@@ -182,10 +206,17 @@ fn res_path(root: &Path, file: &Path) -> Option<String> {
 }
 
 fn project_files(root: &Path, allowed: &[&str]) -> Vec<PathBuf> {
+    project_files_checked(root, allowed).0
+}
+
+/// The files plus whether the walk saw everything: false when a folder could not be read or the cap was hit.
+fn project_files_checked(root: &Path, allowed: &[&str]) -> (Vec<PathBuf>, bool) {
+    let mut complete = true;
     let mut files = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
         let Ok(entries) = fs::read_dir(&dir) else {
+            complete = false;
             continue;
         };
         let mut entries: Vec<_> = entries.flatten().collect();
@@ -205,22 +236,34 @@ fn project_files(root: &Path, allowed: &[&str]) -> Vec<PathBuf> {
             } else if kind.is_file() && has_extension(&path, allowed) {
                 files.push(path);
                 if files.len() >= MAX_FILES {
-                    return files;
+                    return (files, false);
                 }
             }
         }
     }
     files.sort();
-    files
+    (files, complete)
 }
 
 pub(crate) fn scan_project_comments(root: &Path) -> Vec<FoundComment> {
+    scan_project_comments_checked(root).0
+}
+
+/// Comments plus whether every file was read. An incomplete scan must not close todos whose
+/// comment was merely not seen (unmounted drive, locked file, file cap).
+pub(crate) fn scan_project_comments_checked(root: &Path) -> (Vec<FoundComment>, bool) {
+    let (files, mut complete) = project_files_checked(root, COMMENT_EXTENSIONS);
+    if fs::read_dir(root).is_err() {
+        return (Vec::new(), false);
+    }
     let mut found = Vec::new();
-    for file in project_files(root, COMMENT_EXTENSIONS) {
+    for file in files {
         if fs::metadata(&file).map(|m| m.len() > MAX_FILE_BYTES).unwrap_or(true) {
+            complete = false;
             continue;
         }
         let Ok(bytes) = fs::read(&file) else {
+            complete = false;
             continue;
         };
         let Some(res) = res_path(root, &file) else {
@@ -228,7 +271,7 @@ pub(crate) fn scan_project_comments(root: &Path) -> Vec<FoundComment> {
         };
         found.extend(comments_in_text(&res, &String::from_utf8_lossy(&bytes)));
     }
-    found
+    (found, complete)
 }
 
 fn comment_title(found: &FoundComment) -> String {
@@ -255,6 +298,15 @@ pub(crate) fn apply_comment_scan(
     todos: &mut Vec<ProjectTodo>,
     found: Vec<FoundComment>,
     now: &str,
+) -> CommentScanCounts {
+    apply_comment_scan_with(todos, found, now, true)
+}
+
+pub(crate) fn apply_comment_scan_with(
+    todos: &mut Vec<ProjectTodo>,
+    found: Vec<FoundComment>,
+    now: &str,
+    allow_close: bool,
 ) -> CommentScanCounts {
     let mut counts = CommentScanCounts::default();
     let mut remaining: Vec<Option<FoundComment>> = found.into_iter().map(Some).collect();
@@ -286,7 +338,7 @@ pub(crate) fn apply_comment_scan(
                 }
             }
             None => {
-                if todo.status != TodoStatus::Done && closed_by_kind(todo) != Some("comment_removed") {
+                if allow_close && todo.status != TodoStatus::Done && closed_by_kind(todo) != Some("comment_removed") {
                     todo.status = TodoStatus::Done;
                     todo.closed_by = Some(TodoClosure {
                         kind: "comment_removed".into(),
@@ -476,14 +528,14 @@ pub async fn sync_project_todos(
 ) -> Result<TodoSyncResult, String> {
     tokio::task::spawn_blocking(move || {
         let path = project_path(&app, &project_id)?;
-        let found = scan_comments.then(|| scan_project_comments(Path::new(&path)));
+        let found = scan_comments.then(|| scan_project_comments_checked(Path::new(&path)));
         let commits = git_log(&path, false, 500);
         let now = chrono::Utc::now().to_rfc3339();
         let dir = crate::project_todos::active_dir(&app);
         let (todos, (counts, closed_by_commits)) =
             crate::project_todos::edit_project_todos(&dir, &project_id, |todos, counter| {
                 let counts = match found {
-                    Some(found) => apply_comment_scan(todos, found, &now),
+                    Some((found, complete)) => apply_comment_scan_with(todos, found, &now, complete),
                     None => CommentScanCounts::default(),
                 };
                 crate::project_todos::ensure_numbers(todos, counter);
@@ -653,14 +705,20 @@ fn open_in_code_editor(app: &AppHandle, file: &Path, line: Option<u32>) -> Resul
     }
     #[cfg(target_os = "windows")]
     {
-        let username = std::env::var("USERNAME").unwrap_or_default();
-        let candidates = [
-            format!("C:\\Users\\{username}\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe"),
-            "C:\\Program Files\\Microsoft VS Code\\Code.exe".into(),
-            "C:\\Program Files (x86)\\Microsoft VS Code\\Code.exe".into(),
+        // The editors' PATH shims are .cmd files, which a bare name does not resolve to.
+        for shim in ["code.cmd", "code-insiders.cmd", "codium.cmd", "cursor.cmd"] {
+            if try_editor(shim, file, line) {
+                return Ok(());
+            }
+        }
+        let roots = [
+            std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("Programs")),
+            std::env::var_os("ProgramFiles").map(PathBuf::from),
+            std::env::var_os("ProgramFiles(x86)").map(PathBuf::from),
         ];
-        for candidate in candidates {
-            if Path::new(&candidate).exists() && try_editor(&candidate, file, line) {
+        for root in roots.into_iter().flatten() {
+            let candidate = root.join("Microsoft VS Code").join("Code.exe");
+            if candidate.exists() && try_editor(&candidate.to_string_lossy(), file, line) {
                 return Ok(());
             }
         }
@@ -699,6 +757,13 @@ pub fn open_todo_link(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_marker_inside_a_string_is_not_a_comment() {
+        assert!(super::parse_comment("var s = \"# TODO fake\"").is_none());
+        assert!(super::parse_comment("var s = 'a' # TODO real").is_some());
+        assert!(super::parse_comment("x = 1  // TODO real").is_some());
+    }
+
     use super::*;
     use crate::project_todos::tests::{temp_dir, todo};
 

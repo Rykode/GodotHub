@@ -263,7 +263,12 @@ fn add_bin_to_path(bin: &Path, name: &str) -> Result<bool, String> {
     let block = format!("\n{start}\nexport PATH=\"{dir}:$PATH\"\n{end}\n");
     let mut changed = false;
     for rc in profile_files(true) {
-        let existing = std::fs::read_to_string(&rc).unwrap_or_default();
+        // A file that exists but can't be read (not UTF-8, locked) is left alone rather than rewritten.
+        let existing = match std::fs::read_to_string(&rc) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(_) => continue,
+        };
         if existing.contains(&start) {
             continue;
         }
@@ -283,11 +288,17 @@ fn remove_bin_from_path(_bin: &Path, name: &str) -> Result<bool, String> {
     let start = block_start(name);
     let mut changed = false;
     for rc in profile_files(false) {
-        let content = std::fs::read_to_string(&rc).unwrap_or_default();
+        let Ok(content) = std::fs::read_to_string(&rc) else {
+            continue;
+        };
         if !content.contains(&start) {
             continue;
         }
-        std::fs::write(&rc, strip_block(&content, name)).map_err(|e| e.to_string())?;
+        let stripped = strip_block(&content, name);
+        if stripped == content {
+            continue;
+        }
+        std::fs::write(&rc, stripped).map_err(|e| e.to_string())?;
         changed = true;
     }
     Ok(changed)
@@ -296,6 +307,13 @@ fn remove_bin_from_path(_bin: &Path, name: &str) -> Result<bool, String> {
 #[cfg(not(windows))]
 fn strip_block(content: &str, name: &str) -> String {
     let (start, end) = (block_start(name), block_end(name));
+    // Without a closing marker the block's extent is unknown, so leave the file as it is.
+    let start_at = content.lines().position(|l| l.trim() == start);
+    if let Some(at) = start_at {
+        if !content.lines().skip(at + 1).any(|l| l.trim() == end) {
+            return content.to_string();
+        }
+    }
     let mut out: Vec<&str> = Vec::new();
     let mut skipping = false;
     for line in content.lines() {
@@ -333,6 +351,12 @@ mod tests {
     fn strip_block_is_a_noop_without_markers() {
         let content = "a=1\nb=2\n";
         assert_eq!(strip_block(content, "godothub"), "a=1\nb=2\n");
+    }
+
+    #[test]
+    fn strip_block_keeps_everything_when_the_end_marker_is_missing() {
+        let content = "a=1\n# >>> godothub >>>\nexport PATH=\"/x:$PATH\"\nb=2\n";
+        assert_eq!(strip_block(content, "godothub"), content);
     }
 
     #[test]

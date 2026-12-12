@@ -7,6 +7,7 @@ import '../api/asset_library.dart';
 import '../api/opener.dart';
 import '../design/design.dart';
 import '../logic/asset_search_cache.dart';
+import '../logic/friendly_error.dart';
 import '../logic/asset_sort.dart';
 import '../src/rust/api/types.dart';
 import '../state/app_signals.dart';
@@ -298,6 +299,7 @@ class _AssetLibraryBrowserState extends ConsumerState<AssetLibraryBrowser> {
       }
       if (res == null || res.assets.any(_isExactVersion)) break;
       cursor += 1;
+      if (cursor >= res.pages) break;
     }
     if (seq != _searchSeq || !mounted) return;
     if (_version.isNotEmpty && landedRes != null) {
@@ -346,7 +348,7 @@ class _AssetLibraryBrowserState extends ConsumerState<AssetLibraryBrowser> {
     try {
       await ref.read(assetPrefsProvider.notifier).setFavorite(asset, favorite);
     } catch (e) {
-      ghToasts.pushToast(GhToastType.error, '$e');
+      ghToasts.pushToast(GhToastType.error, friendlyError(e));
     }
   }
 
@@ -355,7 +357,7 @@ class _AssetLibraryBrowserState extends ConsumerState<AssetLibraryBrowser> {
       await ref.read(assetPrefsProvider.notifier).setHidden(asset.assetId, asset.title, true);
       ghToasts.pushToast(GhToastType.info, ghTr('asset_hidden_toast', args: {'title': asset.title}));
     } catch (e) {
-      ghToasts.pushToast(GhToastType.error, '$e');
+      ghToasts.pushToast(GhToastType.error, friendlyError(e));
     }
   }
 
@@ -389,7 +391,7 @@ class _AssetLibraryBrowserState extends ConsumerState<AssetLibraryBrowser> {
       if (mounted) setState(() => _installed.add(asset.assetId));
       AppSignals.emit(refreshTemplatesSignal);
     } catch (e) {
-      ghToasts.pushToast(GhToastType.error, ghTr('asset_install_failed_toast', args: {'title': asset.title, 'error': '$e'}));
+      ghToasts.pushToast(GhToastType.error, ghTr('asset_install_failed_toast', args: {'title': asset.title, 'error': friendlyError(e)}));
     } finally {
       _installingAssets.remove(asset.assetId);
       if (mounted) setState(() => _installing = null);
@@ -397,6 +399,10 @@ class _AssetLibraryBrowserState extends ConsumerState<AssetLibraryBrowser> {
   }
 
   Future<void> _install(AssetLibraryAsset asset) async {
+    if (_installing != null && _installing != asset.assetId) {
+      ghToasts.pushToast(GhToastType.info, ghTr('asset_install_busy'));
+      return;
+    }
     if (_isAlreadyInstalled(asset)) {
       final confirmed = await showGhConfirmDialog(
         context,

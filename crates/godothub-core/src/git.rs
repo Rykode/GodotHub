@@ -204,9 +204,7 @@ fn friendly_git_error(stderr: &str, path: &str) -> String {
             stderr.trim()
         );
     }
-    if lower.contains("permission denied")
-        || (lower.contains("publickey") && lower.contains("authentication"))
-    {
+    if lower.contains("publickey") || (lower.contains("permission denied") && lower.contains("could not read from remote")) {
         return format!(
             concat!(
                 "SSH authentication failed.\n\n",
@@ -214,29 +212,6 @@ fn friendly_git_error(stderr: &str, path: &str) -> String {
                 "  1. Generate a key: ssh-keygen -t ed25519\n",
                 "  2. Add it to your SSH agent: ssh-add ~/.ssh/id_ed25519\n",
                 "  3. Add the public key to your Git hosting account\n\n",
-                "Raw error:\n{}",
-            ),
-            stderr.trim()
-        );
-    }
-    if lower.contains("could not read from remote") || lower.contains("repository not found") {
-        return format!(
-            concat!(
-                "Remote repository not found.\n\n",
-                "The remote URL may be wrong or you don't have access.\n",
-                "Check the URL with: git remote -v\n\n",
-                "Raw error:\n{}",
-            ),
-            stderr.trim()
-        );
-    }
-    if lower.contains("authentication failed") {
-        return format!(
-            concat!(
-                "Authentication failed.\n\n",
-                "If you're using HTTPS, your credentials may be wrong or expired.\n",
-                "To switch to SSH, run:\n",
-                "  git remote set-url origin git@github.com:user/repo.git\n\n",
                 "Raw error:\n{}",
             ),
             stderr.trim()
@@ -267,6 +242,29 @@ fn friendly_git_error(stderr: &str, path: &str) -> String {
             concat!(
                 "Connection timed out.\n\n",
                 "The server took too long to respond.\n\n",
+                "Raw error:\n{}",
+            ),
+            stderr.trim()
+        );
+    }
+    if lower.contains("could not read from remote") || lower.contains("repository not found") {
+        return format!(
+            concat!(
+                "Remote repository not found.\n\n",
+                "The remote URL may be wrong or you don't have access.\n",
+                "Check the URL with: git remote -v\n\n",
+                "Raw error:\n{}",
+            ),
+            stderr.trim()
+        );
+    }
+    if lower.contains("authentication failed") {
+        return format!(
+            concat!(
+                "Authentication failed.\n\n",
+                "If you're using HTTPS, your credentials may be wrong or expired.\n",
+                "To switch to SSH, run:\n",
+                "  git remote set-url origin git@github.com:user/repo.git\n\n",
                 "Raw error:\n{}",
             ),
             stderr.trim()
@@ -325,8 +323,13 @@ fn friendly_git_error(stderr: &str, path: &str) -> String {
 fn friendly_cmd(path: &str, args: &[&str]) -> Result<String, String> {
     let output = git_helpers::git_raw(path, args).map_err(|e| e.to_string())?;
     if !output.status.success() {
-        let stderr = git_helpers::output_stderr(&output);
-        return Err(friendly_git_error(&stderr, path));
+        let mut text = git_helpers::output_stderr(&output);
+        let out = git_helpers::output_stdout(&output);
+        if !out.trim().is_empty() {
+            text.push('\n');
+            text.push_str(&out);
+        }
+        return Err(friendly_git_error(&text, path));
     }
     Ok(git_helpers::output_stdout(&output).trim().to_string())
 }
@@ -335,23 +338,16 @@ fn get_merge_conflict_files_for_path_internal(path: &str) -> Result<Vec<String>,
     if !check_is_repo(path) {
         return Err("Not a git repository".into());
     }
-    let stdout = git_helpers::git_cmd(path, ["diff", "-z", "--name-only", "--diff-filter=U"])
-        .map_err(|e| e.to_string())?;
-    Ok(stdout
-        .split('\0')
-        .filter(|l| !l.is_empty())
-        .map(str::to_string)
-        .collect())
+    crate::git_ops::unmerged_files(path, &[])
 }
 
 fn repo_base_name(url: &str) -> String {
-    let trimmed = url.trim().trim_end_matches('/').trim_end_matches(".git");
-    trimmed
-        .split('/')
-        .next_back()
-        .filter(|s| !s.is_empty())
-        .unwrap_or("repo")
-        .to_string()
+    let trimmed = url.trim().trim_end_matches(['/', '\\']).trim_end_matches(".git");
+    // scp style `git@host:repo.git` has no slash, so the colon ends the host part too.
+    let last = trimmed.rsplit(['/', '\\', ':']).next().unwrap_or("");
+    let name: String = last.chars().filter(|c| !"<>:\"|?*".contains(*c) && !c.is_control()).collect();
+    let name = name.trim().trim_end_matches('.');
+    if name.is_empty() { "repo".to_string() } else { name.to_string() }
 }
 
 fn get_git_status_for_path(path: &str) -> GitStatus {
@@ -613,8 +609,11 @@ pub(crate) fn to_web_url(url: &str) -> String {
             }
         }
     }
-    if url.starts_with("https://") || url.starts_with("http://") {
-        return url.to_string();
+    if let Some((scheme, rest)) = url.split_once("://").filter(|(s, _)| s.eq_ignore_ascii_case("https") || s.eq_ignore_ascii_case("http")) {
+        // `user:token@host` must never reach the screen or the browser.
+        let (authority, path) = rest.split_once('/').map(|(a, p)| (a, format!("/{p}"))).unwrap_or((rest, String::new()));
+        let host = authority.rsplit_once('@').map(|(_, h)| h).unwrap_or(authority);
+        return format!("{}://{}{}", scheme.to_ascii_lowercase(), host, path);
     }
     if let Some(rest) = url.strip_prefix("git://") {
         return format!("https://{}", rest);
@@ -651,6 +650,7 @@ pub async fn git_ahead_behind(path: String) -> Result<Option<GitAheadBehind>, St
                 "--left-right",
                 "--count",
                 &format!("{}...HEAD", upstream),
+                "--",
             ],
         )
         .map_err(|e| e.to_string())?;
@@ -672,8 +672,9 @@ pub async fn git_show_commit(path: String, hash: String) -> Result<GitCommitDeta
         if !check_is_repo(&path) {
             return Err("Not a git repository".into());
         }
+        check_ref_name(&hash)?;
         let meta =
-            git_helpers::git_cmd(&path, ["show", "-s", "--format=%H|||%an|||%ar|||%s", &hash])
+            git_helpers::git_cmd(&path, ["show", "-s", "--format=%H|||%an|||%ar|||%s", &hash, "--"])
                 .map_err(|e| e.to_string())?;
         let mut parts = meta.splitn(4, "|||");
         let hash = parts.next().unwrap_or(&hash).to_string();
@@ -681,7 +682,7 @@ pub async fn git_show_commit(path: String, hash: String) -> Result<GitCommitDeta
         let date = parts.next().unwrap_or("").to_string();
         let message = parts.next().unwrap_or("").to_string();
 
-        let files_out = git_helpers::git_cmd(&path, ["-c", "core.quotepath=false", "show", "--name-status", "--format=", &hash])
+        let files_out = git_helpers::git_cmd(&path, ["-c", "core.quotepath=false", "show", "--name-status", "--format=", &hash, "--"])
             .map_err(|e| e.to_string())?;
         let files: Vec<GitCommitFile> = files_out
             .lines()
@@ -694,7 +695,7 @@ pub async fn git_show_commit(path: String, hash: String) -> Result<GitCommitDeta
             })
             .collect();
 
-        let out = git_helpers::git_raw(&path, ["show", "--no-color", &hash])
+        let out = git_helpers::git_raw(&path, ["show", "--no-color", &hash, "--"])
             .map_err(|e| e.to_string())?;
         let stdout = git_helpers::output_stdout(&out);
 
@@ -720,10 +721,14 @@ pub async fn git_list_remotes(path: String) -> Result<Vec<GitRemoteInfo>, String
         let mut seen = HashSet::new();
         let mut remotes = Vec::new();
         for line in stdout.lines() {
-            let mut parts = line.split_whitespace();
-            let (Some(name), Some(url)) = (parts.next(), parts.next()) else {
+            // `name<TAB>url (fetch)`: the url may hold spaces, so only the trailing `(fetch)` is cut off.
+            let Some((name, rest)) = line.split_once('\t') else {
                 continue;
             };
+            let url = rest.rsplit_once(" (").map(|(u, _)| u).unwrap_or(rest).trim();
+            if name.is_empty() || url.is_empty() {
+                continue;
+            }
             if !seen.insert(name.to_string()) {
                 continue;
             }
@@ -773,6 +778,9 @@ pub async fn git_list_branches(path: String) -> Result<Vec<GitBranchInfo>, Strin
                 if parts.len() < 3 {
                     return None;
                 }
+                if parts[0].starts_with('(') {
+                    return None;
+                }
                 Some(GitBranchInfo {
                     name: parts[0].to_string(),
                     is_current: parts[1].trim() == "*",
@@ -785,6 +793,13 @@ pub async fn git_list_branches(path: String) -> Result<Vec<GitBranchInfo>, Strin
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+fn check_ref_name(name: &str) -> Result<(), String> {
+    if crate::git_ops::bad_name(name) {
+        return Err(format!("Not a valid name: {name}"));
+    }
+    Ok(())
 }
 
 fn default_publish_remote(path: &str) -> Result<String, String> {
@@ -808,8 +823,9 @@ pub async fn git_branch_publish(path: String, name: String) -> Result<(), String
         if !check_is_repo(&path) {
             return Err("Not a git repository".into());
         }
+        check_ref_name(&name)?;
         let remote = default_publish_remote(&path)?;
-        git_helpers::git_cmd(&path, ["push", "-u", &remote, &name]).map_err(|e| e.to_string())?;
+        git_helpers::git_cmd(&path, ["push", "-u", &remote, "--", &name]).map_err(|e| e.to_string())?;
         Ok(())
     })
     .await
@@ -821,6 +837,7 @@ pub async fn git_switch_branch(path: String, name: String) -> Result<(), String>
         if !check_is_repo(&path) {
             return Err("Not a git repository".into());
         }
+        check_ref_name(&name)?;
         git_helpers::git_cmd(&path, ["switch", &name]).map_err(|e| e.to_string())?;
         Ok(())
     })
@@ -833,7 +850,8 @@ pub async fn git_create_branch(path: String, name: String) -> Result<(), String>
         if !check_is_repo(&path) {
             return Err("Not a git repository".into());
         }
-        git_helpers::git_cmd(&path, ["branch", &name]).map_err(|e| e.to_string())?;
+        check_ref_name(&name)?;
+        git_helpers::git_cmd(&path, ["branch", "--", &name]).map_err(|e| e.to_string())?;
         Ok(())
     })
     .await
@@ -845,7 +863,8 @@ pub async fn git_delete_branch(path: String, name: String) -> Result<(), String>
         if !check_is_repo(&path) {
             return Err("Not a git repository".into());
         }
-        git_helpers::git_cmd(&path, ["branch", "-d", &name]).map_err(|e| e.to_string())?;
+        check_ref_name(&name)?;
+        git_helpers::git_cmd(&path, ["branch", "-d", "--", &name]).map_err(|e| e.to_string())?;
         Ok(())
     })
     .await
@@ -859,6 +878,9 @@ pub async fn git_stash_push(path: String, paths: Option<Vec<String>>) -> Result<
         }
         let mut args: Vec<&str> = vec!["stash", "push", "--include-untracked"];
         if let Some(files) = &paths {
+            if files.is_empty() {
+                return Err("No files selected to stash".into());
+            }
             args.push("--");
             for file in files {
                 args.push(file.as_str());
@@ -919,7 +941,7 @@ pub async fn git_stash_show(path: String, index: usize) -> Result<GitDiffResult,
         }
         let output = git_helpers::git_raw(
             &path,
-            ["stash", "show", "-p", &format!("stash@{{{}}}", index)],
+            ["stash", "show", "-p", "--no-color", &format!("stash@{{{}}}", index)],
         )
         .map_err(|e| e.to_string())?;
         let stdout = git_helpers::output_stdout(&output);
@@ -1012,16 +1034,22 @@ fn check_ignored_files(path: &str, files: &[GitChangedFile]) -> HashSet<String> 
     let Ok(mut child) = spawned else {
         return HashSet::new();
     };
-    if let Some(mut stdin) = child.stdin.take() {
+    let writer = child.stdin.take().map(|mut stdin| {
         let mut input = Vec::new();
         for f in files {
             input.extend_from_slice(f.path.as_bytes());
             input.push(0);
         }
-        // git answers only after it has read everything; a short write just means it gave up early.
-        let _ = stdin.write_all(&input);
+        // Written on a thread so a long list cannot fill git's stdout pipe while we are still writing.
+        std::thread::spawn(move || {
+            let _ = stdin.write_all(&input);
+        })
+    });
+    let result = child.wait_with_output();
+    if let Some(w) = writer {
+        let _ = w.join();
     }
-    match child.wait_with_output() {
+    match result {
         Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout)
             .split('\0')
             .filter(|p| !p.is_empty())
@@ -1066,13 +1094,40 @@ fn changed_files_blocking(path: &str) -> Result<Vec<GitChangedFile>, String> {
 
     let mut files = parse_changed_files(&stdout);
     if nested {
-        if let Some(top) = top {
-            files = reroot_to_project(files, &project, &top);
+        if let Some(top) = &top {
+            files = reroot_to_project(files, &project, top);
         }
     }
     if !files.is_empty() {
         let ignored = check_ignored_files(path, &files);
         files.retain(|f| !ignored.contains(&f.path));
+    }
+
+    // A rename or copy is reported as `old -> new` so the app can stage and unstage both halves.
+    let prefix = match (&top, nested) {
+        (Some(top), true) => project.strip_prefix(top).ok().map(Path::to_path_buf),
+        _ => None,
+    };
+    let origins: std::collections::HashMap<String, String> = crate::git_ops::parse_status(&stdout)
+        .into_iter()
+        .filter_map(|e| {
+            let orig = e.orig?;
+            match &prefix {
+                Some(prefix) => {
+                    let new = Path::new(&e.path).strip_prefix(prefix).ok()?;
+                    let old = Path::new(&orig).strip_prefix(prefix).ok()?;
+                    Some((new.to_string_lossy().replace('\\', "/"), old.to_string_lossy().replace('\\', "/")))
+                }
+                None => Some((e.path, orig)),
+            }
+        })
+        .collect();
+    for f in &mut files {
+        if f.status.contains('R') || f.status.contains('C') {
+            if let Some(old) = origins.get(&f.path) {
+                f.path = format!("{old} -> {}", f.path);
+            }
+        }
     }
 
     Ok(files)
@@ -1085,7 +1140,10 @@ pub async fn git_discard_changes(path: String, remove_untracked: bool) -> Result
         }
         // Revert tracked files (staged and unstaged) to HEAD. Fall back to a
         // worktree-only restore when there is no HEAD yet (unborn branch).
-        if git_helpers::git_cmd(&path, ["restore", "--staged", "--worktree", "."]).is_err() {
+        if let Err(first) = git_helpers::git_cmd(&path, ["restore", "--staged", "--worktree", "."]) {
+            if git_helpers::git_cmd(&path, ["rev-parse", "--verify", "-q", "HEAD"]).is_ok() {
+                return Err(first.to_string());
+            }
             git_helpers::git_cmd(&path, ["restore", "."]).map_err(|e| e.to_string())?;
         }
         if remove_untracked {
@@ -1323,13 +1381,34 @@ pub async fn git_stage_file(path: String, file_path: String) -> Result<(), Strin
     .map_err(|e| e.to_string())?
 }
 
+/// For a staged rename or copy whose new path is `file` (relative to the project folder): the repo top and both paths
+/// relative to it.
+fn staged_rename(path: &str, file: &str) -> Option<(String, String, String)> {
+    let prefix = git_helpers::git_cmd(path, ["rev-parse", "--show-prefix"]).ok()?;
+    let top = git_helpers::git_cmd(path, ["rev-parse", "--show-toplevel"]).ok()?;
+    let out = git_helpers::git_raw(path, ["status", "--porcelain=v1", "-z", "-uno"]).ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let want = format!("{}{}", prefix.trim(), file.replace('\\', "/"));
+    crate::git_ops::parse_status(&git_helpers::output_stdout(&out))
+        .into_iter()
+        .find(|e| e.path == want)
+        .and_then(|e| e.orig.map(|old| (top.trim().to_string(), e.path, old)))
+}
+
 pub async fn git_unstage_file(path: String, file_path: String) -> Result<(), String> {
     tokio::task::spawn_blocking(move || {
         if !check_is_repo(&path) {
             return Err("Not a git repository".into());
         }
-        git_helpers::git_cmd(&path, ["restore", "--staged", "--", &file_path])
-            .map_err(|e| e.to_string())?;
+        // `reset -q` also works before the first commit, where `restore --staged` cannot resolve HEAD.
+        // A staged rename is two index changes, so both paths are reset together.
+        match staged_rename(&path, &file_path) {
+            Some((top, new, old)) => git_helpers::git_cmd(&top, ["reset", "-q", "--", &new, &old]),
+            None => git_helpers::git_cmd(&path, ["reset", "-q", "--", &file_path]),
+        }
+        .map_err(|e| e.to_string())?;
         Ok(())
     })
     .await
@@ -1384,6 +1463,13 @@ pub async fn git_undo_pull(path: String) -> Result<(), String> {
         if !check_is_repo(&path) {
             return Err("Not a git repository".into());
         }
+        // ORIG_HEAD is overwritten by amend, reset, rebase and more, so it only counts when the newest
+        // reflog entry is the pull (or merge) itself.
+        let subject = git_helpers::git_cmd(&path, ["reflog", "-n", "1", "--format=%gs", "HEAD"]).map_err(|e| e.to_string())?;
+        let subject = subject.trim();
+        if !(subject.starts_with("pull") || subject.starts_with("merge") || subject.starts_with("commit (merge)")) {
+            return Err("The last change to this branch was not a pull, so there is nothing to undo.".into());
+        }
         git_helpers::git_cmd(&path, ["reset", "--keep", "ORIG_HEAD"]).map_err(|e| e.to_string())?;
         Ok(())
     })
@@ -1396,8 +1482,7 @@ pub async fn git_abort_merge(path: String) -> Result<(), String> {
         if !check_is_repo(&path) {
             return Err("Not a git repository".into());
         }
-        git_helpers::git_cmd(&path, ["merge", "--abort"]).map_err(|e| e.to_string())?;
-        Ok(())
+        crate::git_ops::abort_operation(&path, &[])
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1409,13 +1494,8 @@ pub async fn git_is_merging(path: String) -> Result<bool, String> {
             return Err("Not a git repository".into());
         }
 
-        let git_dir =
-            git_helpers::git_cmd(&path, ["rev-parse", "--git-dir"]).map_err(|e| e.to_string())?;
-        let base = std::path::PathBuf::from(&path).join(&git_dir);
-
-        Ok(base.join("MERGE_HEAD").exists()
-            || base.join("rebase-merge").exists()
-            || base.join("rebase-apply").exists())
+        let state = crate::git_ops::operation_state(&path, &[])?;
+        Ok(state != crate::git_ops::OperationState::Idle)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1432,9 +1512,9 @@ pub async fn git_resolve_conflict_ours(path: String, file_path: String) -> Resul
         if !check_is_repo(&path) {
             return Err("Not a git repository".into());
         }
-        git_helpers::git_cmd(&path, ["checkout", "--ours", &file_path])
+        git_helpers::git_cmd(&path, ["checkout", "--ours", "--", &file_path])
             .map_err(|e| e.to_string())?;
-        git_helpers::git_cmd(&path, ["add", &file_path]).map_err(|e| e.to_string())?;
+        git_helpers::git_cmd(&path, ["add", "--", &file_path]).map_err(|e| e.to_string())?;
         Ok(())
     })
     .await
@@ -1446,9 +1526,9 @@ pub async fn git_resolve_conflict_theirs(path: String, file_path: String) -> Res
         if !check_is_repo(&path) {
             return Err("Not a git repository".into());
         }
-        git_helpers::git_cmd(&path, ["checkout", "--theirs", &file_path])
+        git_helpers::git_cmd(&path, ["checkout", "--theirs", "--", &file_path])
             .map_err(|e| e.to_string())?;
-        git_helpers::git_cmd(&path, ["add", &file_path]).map_err(|e| e.to_string())?;
+        git_helpers::git_cmd(&path, ["add", "--", &file_path]).map_err(|e| e.to_string())?;
         Ok(())
     })
     .await
@@ -1460,7 +1540,7 @@ pub async fn git_resolve_conflict_manual(path: String, file_path: String) -> Res
         if !check_is_repo(&path) {
             return Err("Not a git repository".into());
         }
-        git_helpers::git_cmd(&path, ["add", &file_path]).map_err(|e| e.to_string())?;
+        git_helpers::git_cmd(&path, ["add", "--", &file_path]).map_err(|e| e.to_string())?;
         Ok(())
     })
     .await
@@ -1473,9 +1553,11 @@ pub async fn clone_repo(
     dest: String,
 ) -> Result<String, String> {
     tokio::task::spawn_blocking(move || {
+        let url = url.trim().to_string();
         if !url.contains("://") && !url.contains('@') {
             return Err("Not a valid git URL".into());
         }
+        crate::git_ops::valid_remote_url(&url).map_err(|_| "Not a valid git URL".to_string())?;
 
         let dest_path = PathBuf::from(&dest);
         let settings = crate::settings::read_settings(&app);
@@ -1493,6 +1575,7 @@ pub async fn clone_repo(
 
         let output = git_helpers::git_command()
             .arg("clone")
+            .arg("--")
             .arg(&url)
             .arg(&clone_target)
             .output()
@@ -1629,6 +1712,13 @@ fn parse_diff_lines(diff_text: &str, exact: bool) -> GitDiffResult {
         Box::new(diff_text.lines())
     };
     for line in lines {
+        if line.starts_with("diff --git ") || line.starts_with("diff --cc ") || line.starts_with("diff --combined ") {
+            // A new file starts: its `---`/`+++` headers must not land in the previous file's last hunk.
+            if let Some(hunk) = current_hunk.take() {
+                result.hunks.push(hunk);
+            }
+            continue;
+        }
         if let Some(header) = line.strip_prefix("@@ ") {
             let Some((old_range, new_range)) =
                 header.split(" @@").next().and_then(|r| r.split_once(' '))
@@ -1856,7 +1946,6 @@ pub async fn git_worktree_remove(
         args.push("--");
         args.push(worktree_path.as_str());
         git_helpers::git_cmd(&path, &args).map_err(|e| e.to_string())?;
-        git_helpers::git_cmd(&path, ["worktree", "prune"]).map_err(|e| e.to_string())?;
         Ok(())
     })
     .await
@@ -1995,7 +2084,7 @@ var a = 1
             pairs,
             vec![
                 (" M".to_string(), "caf\u{e9}.txt".to_string()),
-                ("R ".to_string(), "moved \u{e9}.txt".to_string()),
+                ("R ".to_string(), "my file.txt -> moved \u{e9}.txt".to_string()),
                 ("??".to_string(), "new \u{e9}.txt".to_string()),
             ]
         );
@@ -2185,5 +2274,193 @@ mod commit_time_tests {
         assert_eq!(times.iter().map(|t| t.hash.as_str()).collect::<Vec<_>>(), vec![one.as_str()]);
         assert!(at(&dir, &[]).is_empty());
         let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod fix_round_tests {
+    use super::*;
+
+    fn temp_repo(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("godothub-gitfix-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        git(&dir, &["init", "-q"]);
+        dir
+    }
+
+    fn git(dir: &Path, args: &[&str]) -> String {
+        let base = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false"];
+        git_helpers::git_cmd(dir.to_str().unwrap(), base.iter().chain(args)).unwrap()
+    }
+
+    fn block<T>(f: impl std::future::Future<Output = T>) -> T {
+        tokio::runtime::Builder::new_current_thread().build().unwrap().block_on(f)
+    }
+
+    #[test]
+    fn a_two_file_diff_keeps_each_files_headers_out_of_the_lines() {
+        let diff = "diff --git a/a.txt b/a.txt\nindex 1..2 100644\n--- a/a.txt\n+++ b/a.txt\n@@ -1,2 +1,2 @@\n keep\n-old a\n+new a\n\
+                    diff --git a/b.txt b/b.txt\nindex 3..4 100644\n--- a/b.txt\n+++ b/b.txt\n@@ -1 +1 @@\n-old b\n+new b\n";
+        let parsed = parse_diff_text(diff);
+        assert_eq!(parsed.hunks.len(), 2);
+        for hunk in &parsed.hunks {
+            assert!(hunk.lines.iter().all(|l| !l.content.starts_with("- a/") && !l.content.starts_with("+ b/")));
+            assert!(hunk.lines.iter().all(|l| !l.content.starts_with("-- ") && !l.content.starts_with("++ ")));
+        }
+        let first: Vec<(&str, &str)> = parsed.hunks[0].lines.iter().map(|l| (l.kind.as_str(), l.content.as_str())).collect();
+        assert_eq!(first, vec![("context", "keep"), ("delete", "old a"), ("add", "new a")]);
+        let second: Vec<(&str, &str)> = parsed.hunks[1].lines.iter().map(|l| (l.kind.as_str(), l.content.as_str())).collect();
+        assert_eq!(second, vec![("delete", "old b"), ("add", "new b")]);
+    }
+
+    #[test]
+    fn show_commit_and_stash_show_split_a_two_file_change() {
+        let dir = temp_repo("twofile");
+        fs::write(dir.join("a.txt"), "a\n").unwrap();
+        fs::write(dir.join("b.txt"), "b\n").unwrap();
+        git(&dir, &["add", "."]);
+        git(&dir, &["commit", "-q", "-m", "one"]);
+        fs::write(dir.join("a.txt"), "a2\n").unwrap();
+        fs::write(dir.join("b.txt"), "b2\n").unwrap();
+        git(&dir, &["commit", "-q", "-am", "two"]);
+        let hash = git(&dir, &["rev-parse", "HEAD"]);
+        let details = block(git_show_commit(dir.to_str().unwrap().to_string(), hash)).unwrap();
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(details.diff.hunks.len(), 2);
+        let all: Vec<&str> = details.diff.hunks.iter().flat_map(|h| h.lines.iter().map(|l| l.content.as_str())).collect();
+        assert!(!all.iter().any(|c| c.contains("a/a.txt") || c.contains("b/b.txt")), "{all:?}");
+    }
+
+    #[test]
+    fn unstage_works_before_the_first_commit() {
+        let dir = temp_repo("unborn");
+        fs::write(dir.join("a.txt"), "a\n").unwrap();
+        git(&dir, &["add", "a.txt"]);
+        block(git_unstage_file(dir.to_str().unwrap().to_string(), "a.txt".into())).unwrap();
+        let status = git(&dir, &["status", "--porcelain"]);
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(status.trim(), "?? a.txt");
+    }
+
+    #[test]
+    fn a_staged_rename_is_listed_as_old_to_new() {
+        let dir = temp_repo("renamelist");
+        fs::write(dir.join("old.txt"), "some content that is long enough\n").unwrap();
+        git(&dir, &["add", "."]);
+        git(&dir, &["commit", "-q", "-m", "init"]);
+        git(&dir, &["mv", "old.txt", "new.txt"]);
+        let files = block(git_changed_files(dir.to_str().unwrap().to_string())).unwrap();
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].path, "old.txt -> new.txt");
+        assert!(files[0].status.starts_with('R'));
+    }
+
+    #[test]
+    fn unstaging_a_renamed_file_resets_both_paths() {
+        let dir = temp_repo("rename");
+        fs::write(dir.join("old.txt"), "some content that is long enough\n").unwrap();
+        git(&dir, &["add", "."]);
+        git(&dir, &["commit", "-q", "-m", "init"]);
+        git(&dir, &["mv", "old.txt", "new.txt"]);
+        block(git_unstage_file(dir.to_str().unwrap().to_string(), "new.txt".into())).unwrap();
+        let status = git(&dir, &["status", "--porcelain"]);
+        let _ = fs::remove_dir_all(&dir);
+        let mut lines: Vec<&str> = status.lines().map(str::trim).collect();
+        lines.sort();
+        assert_eq!(lines, vec!["?? new.txt", "D old.txt"]);
+    }
+
+    #[test]
+    fn a_list_of_files_to_stash_must_not_be_empty() {
+        let dir = temp_repo("stashempty");
+        fs::write(dir.join("a.txt"), "a\n").unwrap();
+        git(&dir, &["add", "."]);
+        git(&dir, &["commit", "-q", "-m", "init"]);
+        fs::write(dir.join("a.txt"), "changed\n").unwrap();
+        let result = block(git_stash_push(dir.to_str().unwrap().to_string(), Some(vec![])));
+        let status = git(&dir, &["status", "--porcelain"]);
+        let _ = fs::remove_dir_all(&dir);
+        assert!(result.is_err());
+        assert_eq!(status.trim(), "M a.txt");
+    }
+
+    #[test]
+    fn branch_names_that_look_like_options_are_refused() {
+        let dir = temp_repo("badname");
+        let p = dir.to_str().unwrap().to_string();
+        assert!(block(git_create_branch(p.clone(), "--orphan=x".into())).is_err());
+        assert!(block(git_switch_branch(p.clone(), "-c".into())).is_err());
+        assert!(block(git_delete_branch(p.clone(), "-D".into())).is_err());
+        assert!(block(git_show_commit(p, "--output=pwned.txt".into())).is_err());
+        let wrote = dir.join("pwned.txt").exists();
+        let _ = fs::remove_dir_all(&dir);
+        assert!(!wrote);
+    }
+
+    #[test]
+    fn repo_names_are_safe_folder_names() {
+        assert_eq!(repo_base_name("git@github.com:user/repo.git"), "repo");
+        assert_eq!(repo_base_name("git@host:repo.git"), "repo");
+        assert_eq!(repo_base_name("https://github.com/user/my-game.git/"), "my-game");
+        assert_eq!(repo_base_name("ssh://git@host:2222/team/game"), "game");
+    }
+
+    #[test]
+    fn web_urls_never_carry_credentials() {
+        assert_eq!(to_web_url("https://user:ghp_secret@github.com/o/r.git"), "https://github.com/o/r");
+        assert_eq!(to_web_url("https://token@github.com/o/r"), "https://github.com/o/r");
+        assert_eq!(to_web_url("ssh://git@github.com:22/o/r.git"), "https://github.com/o/r");
+        assert_eq!(to_web_url("git@github.com:o/r.git"), "https://github.com/o/r");
+    }
+
+    #[test]
+    fn friendly_errors_do_not_mistake_network_failures_for_a_missing_repo() {
+        let dns = friendly_git_error("ssh: Could not resolve hostname nope: Name or service not known\nfatal: Could not read from remote repository.", ".");
+        assert!(dns.starts_with("Could not resolve hostname"), "{dns}");
+        let timeout = friendly_git_error("ssh: connect to host x port 22: Connection timed out\nfatal: Could not read from remote repository.", ".");
+        assert!(timeout.starts_with("Connection timed out"), "{timeout}");
+        let local = friendly_git_error("error: unable to create file a: Permission denied", ".");
+        assert!(!local.starts_with("SSH authentication failed"), "{local}");
+        let key = friendly_git_error("git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository.", ".");
+        assert!(key.starts_with("SSH authentication failed"), "{key}");
+    }
+
+    #[test]
+    fn undoing_a_pull_needs_the_pull_to_be_the_last_change() {
+        let dir = temp_repo("undopull");
+        fs::write(dir.join("a.txt"), "a\n").unwrap();
+        git(&dir, &["add", "."]);
+        git(&dir, &["commit", "-q", "-m", "one"]);
+        fs::write(dir.join("a.txt"), "b\n").unwrap();
+        git(&dir, &["commit", "-q", "-am", "two"]);
+        let result = block(git_undo_pull(dir.to_str().unwrap().to_string()));
+        let _ = fs::remove_dir_all(&dir);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn the_detached_head_entry_is_not_a_branch() {
+        let dir = temp_repo("detached");
+        fs::write(dir.join("a.txt"), "a\n").unwrap();
+        git(&dir, &["add", "."]);
+        git(&dir, &["commit", "-q", "-m", "one"]);
+        git(&dir, &["checkout", "-q", "--detach"]);
+        let branches = block(git_list_branches(dir.to_str().unwrap().to_string())).unwrap();
+        let _ = fs::remove_dir_all(&dir);
+        assert!(branches.iter().all(|b| !b.is_current && !b.name.starts_with('(')), "{branches:?}");
+    }
+
+    #[test]
+    fn a_long_list_of_files_does_not_stall_the_ignore_check() {
+        let dir = temp_repo("ignorebig");
+        fs::write(dir.join(".gitignore"), "*.tmp\n").unwrap();
+        let files: Vec<GitChangedFile> = (0..60000)
+            .map(|i| GitChangedFile { path: format!("some/long/folder/name/to/fill/the/pipe/file_{i}.tmp"), status: "??".into() })
+            .collect();
+        let ignored = check_ignored_files(dir.to_str().unwrap(), &files);
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(ignored.len(), 60000);
     }
 }

@@ -169,6 +169,9 @@ void main() {
       expect(find.text(ts('settings_exported')), findsOneWidget);
       await tester.tap(find.text(ts('import_settings_btn')));
       await base.settle(tester);
+      expect(find.text(ts('data_import_settings_confirm')), findsOneWidget);
+      await tester.tap(find.text(ts('import_settings_btn')).last);
+      await base.settle(tester);
       expect(calls.last, 'import-settings:C:/in/settings.json');
       expect(find.text(ts('settings_imported')), findsOneWidget);
       expect(readSettings(tester, DataSettings).discordRpcEnabled, isTrue);
@@ -186,6 +189,9 @@ void main() {
       await base.settle(tester);
       expect(calls, isEmpty);
       await tester.tap(find.text(ts('app_backup_restore_btn')));
+      await base.settle(tester);
+      expect(calls, isEmpty);
+      await tester.tap(find.text(ts('app_backup_restore_btn')).last);
       await base.settle(tester);
       expect(calls, ['import-app:C:/in/full.json']);
       expect(find.text(ts('app_backup_imported')), findsOneWidget);

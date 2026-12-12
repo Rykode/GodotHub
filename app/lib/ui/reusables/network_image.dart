@@ -55,7 +55,12 @@ class _GhNetworkImageState extends State<GhNetworkImage> {
       builder: (context, constraints) {
         final fixed = widget.width;
         final boxWidth = fixed != null && fixed.isFinite ? fixed : constraints.maxWidth;
-        final wanted = ghDecodeWidth(boxWidth, dpr);
+        final fixedHeight = widget.height;
+        final boxHeight = fixedHeight != null && fixedHeight.isFinite ? fixedHeight : constraints.maxHeight;
+        // A cover image in a box taller than the picture is scaled by its height, so the decode
+        // has to be as wide as the larger side or the result is soft.
+        final cover = widget.fit == BoxFit.cover && boxHeight.isFinite;
+        final wanted = ghDecodeWidth(cover ? math.max(boxWidth, boxHeight) : boxWidth, dpr);
         if (_decodeUrl != widget.url) {
           _decodeUrl = widget.url;
           _decodeWidth = wanted;
@@ -64,6 +69,7 @@ class _GhNetworkImageState extends State<GhNetworkImage> {
         }
         return Image.network(
           widget.url,
+          key: ValueKey(widget.url),
           fit: widget.fit,
           width: widget.width,
           height: widget.height,

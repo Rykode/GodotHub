@@ -10,10 +10,13 @@ import '../core/i18n.dart';
 import 'toast.dart';
 
 class GhToastCard extends StatelessWidget {
-  const GhToastCard({super.key, required this.toast, required this.onDismiss, this.dismissLabel, this.collapse = 0});
+  const GhToastCard({super.key, required this.toast, required this.onDismiss, this.onHold, this.dismissLabel, this.collapse = 0});
 
   final GhToastItem toast;
   final VoidCallback onDismiss;
+
+  /// Called with true while the pointer or keyboard focus is on the toast, false when it leaves.
+  final ValueChanged<bool>? onHold;
   final String? dismissLabel;
   final double collapse;
 
@@ -25,10 +28,10 @@ class GhToastCard extends StatelessWidget {
     final (icon, color) = switch (toast.type) {
       GhToastType.success => (GhIcons.checkCircle, theme.mint),
       GhToastType.error => (GhIcons.alertTriangle, theme.danger),
-      GhToastType.info => (GhIcons.checkCircle, theme.accentBright),
+      GhToastType.info => (GhIcons.info, theme.accentBright),
     };
     final action = toast.action;
-    return Container(
+    final card = Container(
       width: theme.space(80),
       decoration: BoxDecoration(borderRadius: radius, boxShadow: GhShadows.lg(Colors.black.withValues(alpha: 0.2))),
       child: ClipRRect(
@@ -84,6 +87,18 @@ class GhToastCard extends StatelessWidget {
         ),
       ),
     );
+    final onHold = this.onHold;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: onHold == null
+          ? card
+          : MouseRegion(
+              onEnter: (_) => onHold(true),
+              onExit: (_) => onHold(false),
+              child: Focus(canRequestFocus: false, skipTraversal: true, onFocusChange: onHold, child: card),
+            ),
+    );
   }
 }
 
@@ -137,7 +152,7 @@ class _ToastDismissButton extends StatelessWidget {
         padding: EdgeInsets.all(theme.space(0.5)),
         child: GhIconMotionScale(
           states: states,
-          child: GhAnimatedIcon(GhIcons.x, size: theme.space(3.5), color: states.active ? theme.ink : theme.muted.withValues(alpha: 0.5)),
+          child: GhAnimatedIcon(GhIcons.x, size: theme.space(3.5), color: states.active ? theme.ink : theme.mutedText(0.5)),
         ),
       ),
     );
@@ -262,8 +277,12 @@ class _GhToastHostState extends State<GhToastHost> {
         },
       ),
       child: GhPresenceBuilder(
-        builder: (context, clock, _) =>
-            GhToastCard(toast: entry.item, collapse: ghToastCollapse(clock), onDismiss: () => _store.dismissToast(id)),
+        builder: (context, clock, _) => GhToastCard(
+          toast: entry.item,
+          collapse: ghToastCollapse(clock),
+          onDismiss: () => _store.dismissToast(id),
+          onHold: (hold) => hold ? _store.pauseToast(id) : _store.resumeToast(id),
+        ),
       ),
     );
   }

@@ -160,7 +160,7 @@ void main() {
         .install(rust);
     await base.pumpHost(tester, body: const ChangelogView(devTools: false));
     await base.settle(tester);
-    final title = find.text('Moved to Flutter');
+    final title = find.text(ghTr('changelog:migration_title'));
     expect(title, findsOneWidget);
     final card = find.ancestor(of: find.text('v1.6.0'), matching: find.byType(ChangelogEntryCard));
     expect(find.descendant(of: card, matching: title), findsOneWidget);

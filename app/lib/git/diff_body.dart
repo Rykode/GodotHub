@@ -1,3 +1,5 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../design/design.dart';
@@ -68,10 +70,115 @@ List<DiffRow> buildDiffRows(GitDiffResult diff) {
   return (adds: adds, dels: dels);
 }
 
+/// A tab is shown four columns wide; a raw tab would draw about one space.
+String diffDisplayText(String content) => content.replaceAll('\r', '').replaceAll('\t', '    ');
+
+/// The sideways scroll position that every row of one diff body shares, so long lines move together.
+class DiffHScroll {
+  final ValueNotifier<double> offset = ValueNotifier(0);
+
+  /// Width of the longest line and of the area a row's text is drawn in; they bound [offset].
+  double textWidth = 0;
+  double viewWidth = 0;
+
+  double get max => (textWidth - viewWidth).clamp(0, double.infinity);
+
+  List<DiffRow>? _measured;
+  bool _disposed = false;
+
+  /// Measures the widest line once per list of [rows]. The font is monospace, so the line with the most characters is the
+  /// widest. Resets the position, because the rows are a different diff.
+  void measure(BuildContext context, GhTheme theme, List<DiffRow> rows) {
+    if (identical(_measured, rows)) return;
+    _measured = rows;
+    var longest = '';
+    for (final row in rows) {
+      final text = row.content;
+      if (text == null) continue;
+      final shown = diffDisplayText(text);
+      if (shown.length > longest.length) longest = shown;
+    }
+    final painter = TextPainter(
+      text: TextSpan(
+        text: longest,
+        style: theme.text(size: GhTextSize.xs, mono: true),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    textWidth = painter.width;
+    painter.dispose();
+    if (offset.value != 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_disposed) offset.value = 0;
+      });
+    }
+  }
+
+  void by(double dx) => offset.value = (offset.value + dx).clamp(0, max);
+
+  void dispose() {
+    _disposed = true;
+    offset.dispose();
+  }
+}
+
 class DiffRowView extends StatelessWidget {
-  const DiffRowView({super.key, required this.row});
+  const DiffRowView({super.key, required this.row, this.scroll});
 
   final DiffRow row;
+
+  /// Shared sideways scroll. Null clips a long line.
+  final DiffHScroll? scroll;
+
+  /// The line's text. With a shared [scroll] it can be dragged sideways (or moved with Shift and the wheel) when it is
+  /// wider than the row.
+  Widget _code(TextStyle style) {
+    final content = diffDisplayText(row.content!);
+    final scroll = this.scroll;
+    if (scroll == null) {
+      return Text(content, maxLines: 1, softWrap: false, overflow: TextOverflow.clip, style: style);
+    }
+    return LayoutBuilder(
+      builder: (context, box) {
+        scroll.viewWidth = box.maxWidth;
+        // A wider pane can leave the text shifted past its new end.
+        if (scroll.offset.value > scroll.max) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (scroll.offset.value > scroll.max) scroll.by(0);
+          });
+        }
+        return Listener(
+          onPointerSignal: (event) {
+            if (event is! PointerScrollEvent) return;
+            final shift = HardwareKeyboard.instance.isShiftPressed;
+            final dx = event.scrollDelta.dx != 0 ? event.scrollDelta.dx : (shift ? event.scrollDelta.dy : 0.0);
+            if (dx == 0 || scroll.max == 0) return;
+            GestureBinding.instance.pointerSignalResolver.register(event, (_) => scroll.by(dx));
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onHorizontalDragUpdate: scroll.max == 0 ? null : (d) => scroll.by(-d.delta.dx),
+            child: ClipRect(
+              child: ValueListenableBuilder<double>(
+                valueListenable: scroll.offset,
+                builder: (context, x, _) => OverflowBox(
+                  alignment: AlignmentDirectional.centerStart,
+                  minWidth: 0,
+                  maxWidth: double.infinity,
+                  child: Transform.translate(
+                    offset: Offset(-x, 0),
+                    child: Text(content, maxLines: 1, softWrap: false, style: style),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -134,22 +241,14 @@ class DiffRowView extends StatelessWidget {
               ),
             ),
           ),
-          Expanded(
-            child: Text(
-              row.content!.replaceAll('\r', ''),
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.clip,
-              style: gutter.copyWith(color: theme.ink.withValues(alpha: 0.9)),
-            ),
-          ),
+          Expanded(child: _code(gutter.copyWith(color: theme.ink.withValues(alpha: 0.9)))),
         ],
       ),
     );
   }
 }
 
-class DiffBodySliver extends StatelessWidget {
+class DiffBodySliver extends StatefulWidget {
   const DiffBodySliver({super.key, required this.rows, this.gutter});
 
   final List<DiffRow> rows;
@@ -158,19 +257,37 @@ class DiffBodySliver extends StatelessWidget {
   final Widget Function(BuildContext context, int index)? gutter;
 
   @override
+  State<DiffBodySliver> createState() => _DiffBodySliverState();
+}
+
+class _DiffBodySliverState extends State<DiffBodySliver> {
+  final DiffHScroll _scroll = DiffHScroll();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = GhTheme.of(context);
+    final rows = widget.rows;
+    final gutter = widget.gutter;
+    _scroll.measure(context, theme, rows);
     return SliverPadding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       sliver: SliverVariedExtentList.builder(
         itemCount: rows.length,
         itemExtentBuilder: (index, _) => index < rows.length ? rows[index].heightFor(theme) : null,
         itemBuilder: (context, index) => gutter == null
-            ? DiffRowView(row: rows[index])
+            ? DiffRowView(row: rows[index], scroll: _scroll)
             : Row(
                 children: [
-                  gutter!(context, index),
-                  Expanded(child: DiffRowView(row: rows[index])),
+                  gutter(context, index),
+                  Expanded(
+                    child: DiffRowView(row: rows[index], scroll: _scroll),
+                  ),
                 ],
               ),
       ),

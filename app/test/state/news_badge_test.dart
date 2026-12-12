@@ -29,7 +29,9 @@ void main() {
 
   test('stays at zero and skips the fetch while the news feature is disabled', () async {
     final c = ProviderContainer(
-      overrides: [fakeSettings(() => copySettings(defaultSettings, disabledFeatures: const ['news']))],
+      overrides: [
+        fakeSettings(() => copySettings(defaultSettings, disabledFeatures: const ['news'])),
+      ],
     );
     addTearDown(c.dispose);
     final sub = c.listen(newsBadgeProvider, (_, _) {});

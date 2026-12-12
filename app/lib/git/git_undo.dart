@@ -125,9 +125,10 @@ class _GitHistorySheetState extends State<_GitHistorySheet> {
   late final bool _showUndo = widget.controller.undoEnabled;
   late final bool _showDiscards = widget.controller.safeDiscardEnabled;
 
-  late final Future<List<ReflogEntry>> _entries = _showUndo
-      ? Future.sync(() => GitApi.reflog(widget.controller.path, 30))
-      : Future.value(const <ReflogEntry>[]);
+  late Future<List<ReflogEntry>> _entries = _loadEntries();
+
+  Future<List<ReflogEntry>> _loadEntries() =>
+      _showUndo ? Future.sync(() => GitApi.reflog(widget.controller.path, 30)) : Future.value(const <ReflogEntry>[]);
 
   /// The saved discards, read only while Safe discard is on. A failed read just means no section.
   late final Future<List<DiscardSnapshot>> _snapshots = _showDiscards
@@ -216,7 +217,11 @@ class _GitHistorySheetState extends State<_GitHistorySheet> {
     if (error == null) {
       widget.onClose();
     } else {
-      setState(() => _undoError = error);
+      // The undo was refused because the history moved on: read it again so the list shows what is there now.
+      setState(() {
+        _undoError = error;
+        _entries = _loadEntries();
+      });
     }
   }
 

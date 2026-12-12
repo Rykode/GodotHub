@@ -120,12 +120,22 @@ fn failure_message(args: &[&str], stdout: &str, stderr: &str) -> String {
     }
 }
 
+const QUICK_TIMEOUT: Duration = Duration::from_secs(30);
+const INSTALL_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+
+fn output_with_timeout(cmd: std::process::Command, timeout: Duration) -> Result<std::process::Output, String> {
+    crate::process::output_with_timeout(cmd, timeout)
+}
+
 fn run_mise(args: &[&str]) -> Result<String, String> {
+    run_mise_for(args, QUICK_TIMEOUT)
+}
+
+fn run_mise_for(args: &[&str], timeout: Duration) -> Result<String, String> {
     let bin = mise_binary().ok_or_else(|| "mise was not found on your PATH.".to_string())?;
-    let output = mise_command(&bin)
-        .args(args)
-        .output()
-        .map_err(|e| format!("Failed to run mise: {e}"))?;
+    let mut cmd = mise_command(&bin);
+    cmd.args(args);
+    let output = output_with_timeout(cmd, timeout)?;
     let stdout = String::from_utf8_lossy(&output.stdout).to_string();
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
@@ -136,7 +146,9 @@ fn run_mise(args: &[&str]) -> Result<String, String> {
 
 pub fn mise_version() -> Option<String> {
     let bin = mise_binary()?;
-    let output = mise_command(&bin).arg("--version").output().ok()?;
+    let mut cmd = mise_command(&bin);
+    cmd.arg("--version");
+    let output = output_with_timeout(cmd, Duration::from_secs(10)).ok()?;
     if !output.status.success() {
         return None;
     }
@@ -195,18 +207,18 @@ fn compute_status() -> MiseStatus {
 
 pub fn status() -> MiseStatus {
     let cache = status_cache();
-    let mut cached = cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Some((at, status)) = cached.as_ref() {
-        if at.elapsed() < STATUS_CACHE_TTL {
-            return status.clone();
+    {
+        let cached = cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((at, status)) = cached.as_ref() {
+            if at.elapsed() < STATUS_CACHE_TTL {
+                return status.clone();
+            }
         }
     }
+    // The lock is not held while mise runs, so one slow call cannot block every other status read.
     let fresh = compute_status();
-    if fresh.available {
-        *cached = Some((Instant::now(), fresh.clone()));
-    } else {
-        *cached = None;
-    }
+    let mut cached = cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    *cached = fresh.available.then(|| (Instant::now(), fresh.clone()));
     fresh
 }
 
@@ -233,7 +245,13 @@ fn parse_ls_json(raw: &str) -> Vec<MiseGodotInstall> {
 
     let mut records: Vec<&serde_json::Value> = Vec::new();
     match &value {
-        serde_json::Value::Array(items) => records.extend(items.iter()),
+        serde_json::Value::Array(items) => records.extend(items.iter().filter(|item| {
+            // Records that name their tool must name godot; plain version records pass.
+            ["tool", "name", "plugin"]
+                .iter()
+                .find_map(|key| item.get(*key).and_then(|v| v.as_str()))
+                .is_none_or(tool_key_is_godot)
+        })),
         serde_json::Value::Object(map) => {
             for (tool, entry) in map {
                 if !tool_key_is_godot(tool) {
@@ -455,7 +473,7 @@ fn trailing_comment(line: &str) -> Option<&str> {
 }
 
 fn section_name(line: &str) -> Option<&str> {
-    let inner = line.trim().trim_start_matches('[').trim_end_matches(']');
+    let inner = line.trim().trim_start_matches('[').trim_end_matches(']').trim();
     if inner.is_empty() || !line.trim().starts_with('[') {
         None
     } else {
@@ -641,56 +659,92 @@ fn toml_tools_entry_line(value: &str) -> String {
     format!("{GODOT_TOOL} = \"{value}\"")
 }
 
+fn line_ending(content: &str) -> &'static str {
+    if content.contains("\r\n") { "\r\n" } else { "\n" }
+}
+
+fn finish_lines(lines: &[String], content: &str) -> String {
+    let eol = line_ending(content);
+    let mut out = lines.join(eol);
+    if content.is_empty() || content.ends_with('\n') {
+        out.push_str(eol);
+    }
+    out
+}
+
+fn is_tools_godot_table(line: &str) -> bool {
+    let Some(name) = section_name(strip_comment(line).trim()) else {
+        return false;
+    };
+    name.split_once('.')
+        .is_some_and(|(table, rest)| unquote(table.trim()) == "tools" && unquote(rest.trim()) == GODOT_TOOL)
+}
+
+fn section_end(lines: &[String], header: usize) -> usize {
+    lines
+        .iter()
+        .enumerate()
+        .skip(header + 1)
+        .find(|(_, line)| is_section_header(line))
+        .map(|(i, _)| i)
+        .unwrap_or(lines.len())
+}
+
 fn set_toml_tools_entry(content: &str, value: &str) -> String {
     let mut lines: Vec<String> = content.lines().map(str::to_string).collect();
-    let header = lines
+    let tools_header = lines
         .iter()
         .position(|line| section_name(strip_comment(line).trim()) == Some("tools"));
+    let tools_entry = tools_header.and_then(|idx| {
+        (idx + 1..section_end(&lines, idx)).find(|&i| {
+            split_key_value(strip_comment(&lines[i]).trim())
+                .map(|(key, _)| unquote(key.trim()) == GODOT_TOOL)
+                .unwrap_or(false)
+        })
+    });
+    let table_header = lines.iter().position(|line| is_tools_godot_table(line));
 
-    match header {
-        Some(idx) => {
-            let end = lines
-                .iter()
-                .enumerate()
-                .skip(idx + 1)
-                .find(|(_, line)| is_section_header(line))
-                .map(|(i, _)| i)
-                .unwrap_or(lines.len());
-            let entry = (idx + 1..end).find(|&i| {
-                split_key_value(strip_comment(&lines[i]).trim())
-                    .map(|(key, _)| unquote(key.trim()) == GODOT_TOOL)
-                    .unwrap_or(false)
-            });
-            match entry {
-                Some(i) => {
-                    lines[i] = match trailing_comment(&lines[i]) {
-                        Some(comment) => {
-                            format!("{} {}", toml_tools_entry_line(value), comment.trim())
-                        }
-                        None => toml_tools_entry_line(value),
-                    };
+    // An existing `godot = ...` under [tools] wins; otherwise a [tools.godot] table is edited in
+    // place so no second definition of the tool is created.
+    if let (None, Some(table)) = (tools_entry, table_header) {
+        let version_line = format!("version = \"{value}\"");
+        let entry = (table + 1..section_end(&lines, table)).find(|&i| {
+            split_key_value(strip_comment(&lines[i]).trim())
+                .map(|(key, _)| unquote(key.trim()) == "version")
+                .unwrap_or(false)
+        });
+        match entry {
+            Some(i) => {
+                lines[i] = match trailing_comment(&lines[i]) {
+                    Some(comment) => format!("{version_line} {}", comment.trim()),
+                    None => version_line,
                 }
-                None => lines.insert(idx + 1, toml_tools_entry_line(value)),
             }
+            None => lines.insert(table + 1, version_line),
         }
-        None => {
-            let mut out = content.trim_end().to_string();
-            if !out.is_empty() {
-                out.push('\n');
+        return finish_lines(&lines, content);
+    }
+
+    match (tools_header, tools_entry) {
+        (Some(_), Some(i)) => {
+            lines[i] = match trailing_comment(&lines[i]) {
+                Some(comment) => format!("{} {}", toml_tools_entry_line(value), comment.trim()),
+                None => toml_tools_entry_line(value),
+            };
+        }
+        (Some(idx), None) => lines.insert(idx + 1, toml_tools_entry_line(value)),
+        (None, _) => {
+            while lines.last().is_some_and(|l| l.trim().is_empty()) {
+                lines.pop();
             }
-            out.push_str("[tools]\n");
-            out.push_str(&toml_tools_entry_line(value));
-            out.push('\n');
+            lines.push("[tools]".to_string());
+            lines.push(toml_tools_entry_line(value));
+            let mut out = lines.join(line_ending(content));
+            out.push_str(line_ending(content));
             return out;
         }
     }
-
-    let trailing_newline = content.ends_with('\n');
-    let mut out = lines.join("\n");
-    if trailing_newline {
-        out.push('\n');
-    }
-    out
+    finish_lines(&lines, content)
 }
 
 fn set_tool_versions_entry(content: &str, value: &str) -> String {
@@ -709,9 +763,10 @@ fn set_tool_versions_entry(content: &str, value: &str) -> String {
         None => lines.push(format!("{GODOT_TOOL} {value}")),
     }
 
-    let mut out = lines.join("\n");
+    let eol = line_ending(content);
+    let mut out = lines.join(eol);
     if !out.is_empty() {
-        out.push('\n');
+        out.push_str(eol);
     }
     out
 }
@@ -730,7 +785,10 @@ pub fn write_pin(project_dir: &Path, tag: &str) -> Result<bool, String> {
         if is_mono { MONO_SUFFIX } else { "" }
     );
 
-    let existing = fs::read_to_string(&path).unwrap_or_default();
+    // A config that exists but cannot be read must not be replaced by a fresh one.
+    let existing = crate::persist::read_string_strict(&path)
+        .map_err(|e| e.to_string())?
+        .unwrap_or_default();
     let is_tool_versions = path
         .file_name()
         .and_then(|name| name.to_str())
@@ -742,7 +800,8 @@ pub fn write_pin(project_dir: &Path, tag: &str) -> Result<bool, String> {
         set_toml_tools_entry(&existing, &value)
     };
 
-    fs::write(&path, updated).map_err(|e| format!("Couldn't update {}: {e}", path.display()))?;
+    crate::persist::write_bytes(&path, updated.as_bytes())
+        .map_err(|e| format!("Couldn't update {}: {e}", path.display()))?;
     Ok(true)
 }
 
@@ -850,7 +909,7 @@ pub async fn mise_install_godot_version(
     if is_mono {
         return Err(
             "mise can't install Godot Mono builds. Turn the mise integration off, or install this \
-             version with GodotHub's downloader instead."
+             version with GOLEM's downloader instead."
                 .to_string(),
         );
     }
@@ -859,7 +918,7 @@ pub async fn mise_install_godot_version(
     }
 
     let spec = format!("{GODOT_TOOL}@{base}");
-    tokio::task::spawn_blocking(move || run_mise(&["install", &spec]).map(|_| ()))
+    tokio::task::spawn_blocking(move || run_mise_for(&["install", &spec], INSTALL_TIMEOUT).map(|_| ()))
         .await
         .map_err(|e| e.to_string())??;
 
@@ -867,13 +926,18 @@ pub async fn mise_install_godot_version(
 }
 
 pub async fn mise_uninstall_godot_version(app: AppHandle, tag: String) -> Result<(), String> {
-    let (base, _) = strip_mono(&tag);
+    let (base, is_mono) = strip_mono(&tag);
     if base.is_empty() {
         return Err("Invalid Godot version.".to_string());
     }
 
-    let spec = format!("{GODOT_TOOL}@{base}");
-    tokio::task::spawn_blocking(move || run_mise(&["uninstall", &spec]).map(|_| ()))
+    // A mono tag names its own mise version; the plain spec would remove the standard build.
+    let spec = if is_mono {
+        format!("{GODOT_TOOL}@{}", tag.trim())
+    } else {
+        format!("{GODOT_TOOL}@{base}")
+    };
+    tokio::task::spawn_blocking(move || run_mise_for(&["uninstall", &spec], INSTALL_TIMEOUT).map(|_| ()))
         .await
         .map_err(|e| e.to_string())??;
 
@@ -1005,6 +1069,18 @@ mod tests {
         let detected = parse_tool_versions(content).expect("parsed");
         assert_eq!(godotenv::release_string(&detected.number), "4.5.1-stable");
         assert!(!detected.is_dotnet);
+    }
+
+    #[test]
+    fn writes_into_tools_godot_table_without_a_duplicate() {
+        let out = set_toml_tools_entry("[tools.godot]\nversion = \"4.2\"\n", "4.4-stable");
+        assert_eq!(out, "[tools.godot]\nversion = \"4.4-stable\"\n");
+    }
+
+    #[test]
+    fn spaced_tools_header_and_crlf_are_kept() {
+        let out = set_toml_tools_entry("[ tools ]\r\nnode = \"20\"\r\n", "4.4-stable");
+        assert_eq!(out, "[ tools ]\r\ngodot = \"4.4-stable\"\r\nnode = \"20\"\r\n");
     }
 
     #[test]

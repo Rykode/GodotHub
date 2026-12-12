@@ -5,7 +5,6 @@ import '../core/interaction.dart';
 import '../core/tooltip.dart';
 import '../core/ui_settings.dart';
 import '../core/i18n.dart';
-import '../../motion/motion.dart';
 
 class GhSearchBar extends StatefulWidget {
   const GhSearchBar({
@@ -72,10 +71,12 @@ class _GhSearchBarState extends State<GhSearchBar> {
     if (widget.value != _controller.text) {
       final offset = widget.value.length;
       final selection = _controller.selection;
+      _syncing = true;
       _controller.value = TextEditingValue(
         text: widget.value,
         selection: selection.isValid && selection.end <= offset ? selection : TextSelection.collapsed(offset: offset),
       );
+      _syncing = false;
     }
   }
 
@@ -89,6 +90,7 @@ class _GhSearchBarState extends State<GhSearchBar> {
   }
 
   bool _hadFocus = false;
+  bool _syncing = false;
 
   void _onInputFocus() {
     final has = _node.hasFocus;
@@ -107,6 +109,13 @@ class _GhSearchBarState extends State<GhSearchBar> {
     final caret = selection.isValid ? selection.start : 0;
     if (caret != _lastCaret) {
       _lastCaret = caret;
+      if (_syncing) {
+        // Inside didUpdateWidget, the parent is mid-build and must not be told to rebuild yet.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) report(caret);
+        });
+        return;
+      }
       report(caret);
     }
   }
@@ -126,13 +135,12 @@ class _GhSearchBarState extends State<GhSearchBar> {
     final forced = GhForcedStates.maybeOf(context);
     final focused = _focusWithin || (forced?.focused ?? false);
     final textStyle = theme.text(size: GhTextSize.sm, weight: GhWeight.medium, color: theme.ink);
-    final motion = GhMotion.of(context);
     final bar = Focus(
       canRequestFocus: false,
       skipTraversal: true,
       onFocusChange: (value) => setState(() => _focusWithin = value),
       child: GhAnimatedBox(
-        duration: motion.css(GhDurations.interactive),
+        duration: GhDurations.interactive,
         height: theme.space(12),
         padding: EdgeInsets.symmetric(horizontal: theme.space(3.5)),
         color: focused ? theme.raised : theme.overlay,

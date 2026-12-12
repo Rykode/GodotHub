@@ -26,10 +26,12 @@ class ProjectTodoDetailsModal extends StatefulWidget {
     required this.onOpenLink,
     required this.onUpdate,
     required this.onClose,
+    this.saving = false,
   });
 
   final String projectId;
   final ProjectTodo todo;
+  final bool saving;
   final ValueChanged<ProjectTodo> onOpenLink;
   final ValueChanged<ProjectTodo> onUpdate;
   final VoidCallback onClose;
@@ -182,7 +184,7 @@ class _ProjectTodoDetailsModalState extends State<ProjectTodoDetailsModal> {
                     tt('git_commit_closes'),
                     background: theme.mint.withValues(alpha: 0.15),
                     border: theme.mint.withValues(alpha: 0.3),
-                    color: theme.mint,
+                    color: theme.mintText,
                   ),
               ],
             ),
@@ -363,6 +365,7 @@ class _ProjectTodoDetailsModalState extends State<ProjectTodoDetailsModal> {
                           GhCheckbox(
                             checked: item.done,
                             label: item.text,
+                            disabled: widget.saving,
                             onChanged: (value) => widget.onUpdate(
                               todo.copyWith(
                                 checklist: [
@@ -397,7 +400,7 @@ class _ProjectTodoDetailsModalState extends State<ProjectTodoDetailsModal> {
                         color: !hasDue
                             ? theme.muted
                             : overdue
-                            ? theme.danger
+                            ? theme.dangerText
                             : theme.ink,
                       ),
                     ),
@@ -406,7 +409,7 @@ class _ProjectTodoDetailsModalState extends State<ProjectTodoDetailsModal> {
                         padding: EdgeInsets.only(top: theme.space(1)),
                         child: Text(
                           dueContext,
-                          style: theme.text(size: GhTextSize.xs, color: overdue ? theme.danger.withValues(alpha: 0.8) : theme.muted),
+                          style: theme.text(size: GhTextSize.xs, color: overdue ? theme.dangerText : theme.muted),
                         ),
                       ),
                   ],

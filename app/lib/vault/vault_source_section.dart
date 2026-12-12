@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../logic/friendly_error.dart';
 import '../api/projects.dart';
 import '../design/design.dart';
 import '../src/rust/api/types.dart';
@@ -120,7 +121,7 @@ class _VaultSourceSectionState extends State<VaultSourceSection> {
       onError: (Object e) {
         if (!mounted || request != _request) return;
         setState(() {
-          _error = '$e';
+          _error = friendlyError(e);
           _loading = false;
         });
       },

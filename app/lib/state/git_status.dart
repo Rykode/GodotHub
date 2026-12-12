@@ -37,6 +37,7 @@ class GitStatusStore extends Notifier<GitStatusStoreState> {
   Timer? _debounceTimer;
   int _pollCursor = 0;
   bool _sliceInFlight = false;
+  String? _inFlightKey;
 
   bool get hasFetched => _lastFetchedAt != 0;
 
@@ -123,8 +124,9 @@ class GitStatusStore extends Notifier<GitStatusStoreState> {
   Future<void> refresh(bool force) {
     final inFlight = _inFlight;
     if (inFlight != null) {
-      // A slice only covers part of the list, so it cannot answer a request for every path.
-      if (!force && !_sliceInFlight) return inFlight;
+      // A slice only covers part of the list, and a fetch started for other paths does not know the new ones: neither can
+      // answer this request.
+      if (!force && !_sliceInFlight && _inFlightKey == _wantedPaths().join('|')) return inFlight;
       return _queuedForced ??= inFlight.then((_) {
         _queuedForced = null;
         return refresh(true);
@@ -146,8 +148,12 @@ class GitStatusStore extends Notifier<GitStatusStoreState> {
           state = GitStatusStoreState(statusMap: merged, fetches: state.fetches + 1);
         })
         .catchError((Object _) {})
-        .whenComplete(() => _inFlight = null);
+        .whenComplete(() {
+          _inFlight = null;
+          _inFlightKey = null;
+        });
     _inFlight = request;
+    _inFlightKey = key;
     return request;
   }
 }

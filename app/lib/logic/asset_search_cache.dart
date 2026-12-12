@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../src/rust/api/types.dart';
 
 const assetSearchCacheTtlMs = 120000;
+const assetSearchCacheMaxEntries = 40;
 
 final _responseCache = <String, ({int at, Future<AssetLibraryResponse> future})>{};
 
@@ -15,8 +16,20 @@ Future<AssetLibraryResponse> cachedAssetSearch(String key, Future<AssetLibraryRe
     return hit.future;
   }
   final future = Future.sync(fn);
-  unawaited(future.then<void>((_) {}, onError: (Object _) => _responseCache.remove(key)));
+  // Only drop the entry this call created, a newer one under the same key may have replaced it.
+  unawaited(
+    future.then<void>(
+      (_) {},
+      onError: (Object _) {
+        if (identical(_responseCache[key]?.future, future)) _responseCache.remove(key);
+      },
+    ),
+  );
+  _responseCache.remove(key);
   _responseCache[key] = (at: clock(), future: future);
+  while (_responseCache.length > assetSearchCacheMaxEntries) {
+    _responseCache.remove(_responseCache.keys.first);
+  }
   return future;
 }
 

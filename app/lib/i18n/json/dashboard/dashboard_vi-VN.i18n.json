@@ -92,5 +92,13 @@
   "dashboard_range_monthly": "Tháng",
   "dashboard_range_yearly": "Năm",
   "dashboard_activity_tracked": "Đã ghi",
-  "dashboard_activity_peak": "Đỉnh"
+  "dashboard_activity_peak": "Đỉnh",
+  "unit_kb": "KB",
+  "unit_mb": "MB",
+  "unit_gb": "GB",
+  "unit_h": "h",
+  "unit_m": "m",
+  "unit_s": "s",
+  "time_am": "AM",
+  "time_pm": "PM"
 }

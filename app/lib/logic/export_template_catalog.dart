@@ -7,6 +7,8 @@ typedef TemplateOptionsFetcher = Future<List<TemplateOption>> Function(String ta
 
 final _catalogs = <String, List<TemplateOption>>{};
 final _requests = <String, Future<List<TemplateOption>>>{};
+final _forcedAt = <String, int>{};
+var _requestSeq = 0;
 
 List<TemplateOption>? getCachedTemplateOptions(String tag) => _catalogs[tag];
 
@@ -43,9 +45,12 @@ Future<List<TemplateOption>> loadTemplateOptions(String tag, {bool refresh = fal
   final existing = _requests[key];
   if (existing != null) return existing;
   final fetcher = fetch ?? VersionsApi.getExportTemplateOptions;
+  final seq = ++_requestSeq;
+  if (refresh) _forcedAt[tag] = seq;
   final request = Future<List<TemplateOption>>.sync(() => fetcher(tag, refresh))
       .then((options) {
-        cacheTemplateOptions(tag, options);
+        // A normal fetch that started before a forced refresh must not overwrite its result.
+        if (refresh || seq > (_forcedAt[tag] ?? 0)) cacheTemplateOptions(tag, options);
         return options;
       })
       .whenComplete(() {
@@ -59,4 +64,5 @@ Future<List<TemplateOption>> loadTemplateOptions(String tag, {bool refresh = fal
 void clearTemplateCatalog() {
   _catalogs.clear();
   _requests.clear();
+  _forcedAt.clear();
 }

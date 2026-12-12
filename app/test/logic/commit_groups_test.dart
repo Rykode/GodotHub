@@ -72,6 +72,9 @@ void main() {
       expect(scenes.paths, ['my dir/a b.tscn', 'my dir/c d.tscn']);
       expect(changePaths(f('a -> "b c"', 'R ')), ['a', 'b c']);
       expect(changePaths(f('a -> b.gd')), ['a -> b.gd'], reason: 'only renames are split');
+      expect(changePaths(f('new.gd', 'R ')), ['new.gd'], reason: 'a rename reported by its new path alone is one path');
+      expect(changeTarget(f('old.gd -> new.gd', 'R ')), 'new.gd');
+      expect(changeTarget(f('a.gd')), 'a.gd');
     });
 
     test('conflicted files are left out', () {

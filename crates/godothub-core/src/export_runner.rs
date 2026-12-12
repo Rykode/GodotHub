@@ -527,6 +527,18 @@ pub(crate) fn wait_for_export(
     }
 }
 
+fn remove_path(path: &Path) {
+    match fs::symlink_metadata(path) {
+        Ok(m) if m.is_dir() => {
+            let _ = fs::remove_dir_all(path);
+        }
+        Ok(_) => {
+            let _ = fs::remove_file(path);
+        }
+        Err(_) => {}
+    }
+}
+
 fn start(
     app: AppHandle,
     id: String,
@@ -558,7 +570,6 @@ fn start(
         ));
     }
     let output = validate_output(&root, &output_path, overwrite)?;
-    let previous_artifact = file_stamp(&output);
     if crate::workspace::active_workspace_dir(&app) != workspace {
         return Err("Workspace changed. Open the export dialog again.".into());
     }
@@ -607,9 +618,20 @@ fn start(
             },
         );
     }
+    // An existing build is moved aside so a failed or cancelled export cannot destroy it.
+    let mut aside: Option<PathBuf> = None;
     let spawned = (|| {
         fs::create_dir_all(output.parent().ok_or("Invalid output folder")?)
             .map_err(|e| e.to_string())?;
+        if output.exists() {
+            let moved = output.with_file_name(format!(
+                ".{}.godothub-previous",
+                output.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
+            ));
+            remove_path(&moved);
+            fs::rename(&output, &moved).map_err(|e| format!("Could not set the existing export aside: {e}"))?;
+            aside = Some(moved);
+        }
         let args = export_args(&root, &preset.name, &output, legacy(&version));
         crate::console::spawn_job_console(
             &app,
@@ -623,10 +645,14 @@ fn start(
     let (mut child, mut console) = match spawned {
         Ok(result) => result,
         Err(error) => {
+            if let Some(moved) = &aside {
+                let _ = fs::rename(moved, &output);
+            }
             store.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&run.id);
             return Err(error);
         }
     };
+    let previous_artifact = file_stamp(&output);
     let _ = app.emit("export:started", &run);
     let returned = run.clone();
     std::thread::spawn(move || {
@@ -653,6 +679,14 @@ fn start(
             "failed"
         }
         .into();
+        if let Some(moved) = &aside {
+            if completed.status == "succeeded" {
+                remove_path(moved);
+            } else {
+                remove_path(&output);
+                let _ = fs::rename(moved, &output);
+            }
+        }
         let message = match completed.status.as_str() {
             "succeeded" => match completed.size_bytes {
                 Some(size) => format!(

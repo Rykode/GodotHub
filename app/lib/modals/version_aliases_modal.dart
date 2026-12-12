@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../design/design.dart';
+import '../logic/naming_convention.dart' show isValidFolderName;
 import '../logic/platform.dart';
 import '../src/rust/api/types.dart';
 import '../ui/controls/text_input.dart';
@@ -10,6 +11,7 @@ import '../ui/core/interaction.dart';
 import '../ui/core/tooltip.dart';
 import '../ui/feedback/confirm_dialog.dart';
 import '../ui/feedback/modal_shell.dart';
+import '../ui/reusables/labelled_field.dart';
 import 'current_version_modal.dart';
 
 String _tv(String key, {num? count, Map<String, Object?> args = const {}}) => ghTr('versions:$key', count: count, args: args);
@@ -66,9 +68,22 @@ class _VersionAliasesModalState extends State<VersionAliasesModal> {
 
   bool get _canAdd => _name.text.trim().isNotEmpty && _tag.isNotEmpty && !_busy;
 
+  String? _nameError(String name) {
+    final lower = name.toLowerCase();
+    if (lower == 'godothub' || lower == 'golem') return ghTr('settings:alias_name_reserved', args: {'name': name});
+    if (!isValidFolderName(name) || name.contains(RegExp(r'\s')) || name.startsWith('-')) return ghTr('settings:alias_name_invalid');
+    if (widget.aliases.any((a) => a.name.toLowerCase() == lower)) return ghTr('settings:alias_name_exists', args: {'name': name});
+    return null;
+  }
+
   void _addToQueue() {
     final trimmed = _name.text.trim();
     if (trimmed.isEmpty || _tag.isEmpty) return;
+    final problem = _nameError(trimmed);
+    if (problem != null) {
+      setState(() => _error = problem);
+      return;
+    }
     if (_queue.any((entry) => entry.name.toLowerCase() == trimmed.toLowerCase())) {
       setState(() => _error = _tv('alias_queue_duplicate', args: {'name': trimmed}));
       return;
@@ -363,11 +378,7 @@ class _VersionAliasesModalState extends State<VersionAliasesModal> {
                   ],
                 ),
               ),
-            if (_error != null)
-              Text(
-                _error!,
-                style: theme.text(size: GhTextSize.xs, color: theme.dangerText, lineHeight: 1.625),
-              ),
+            if (_error != null) GhFieldMessage(_error!, error: true),
             if (widget.aliases.isEmpty)
               Padding(
                 padding: EdgeInsets.symmetric(horizontal: theme.space(1)),

@@ -7,6 +7,7 @@ import '../api/asset_library.dart';
 import '../api/templates.dart';
 import '../assets/asset_store_view.dart' show openAssetStoreTemplates;
 import '../design/design.dart';
+import '../logic/friendly_error.dart';
 import '../logic/locale.dart';
 import '../logic/pending_action.dart';
 import '../modals/create_project_modal.dart';
@@ -62,7 +63,7 @@ enum TemplateSort {
 int _createdMs(ProjectTemplate t) => DateTime.tryParse(t.createdAt)?.millisecondsSinceEpoch ?? 0;
 
 List<ProjectTemplate> filterAndSortTemplates(List<ProjectTemplate> templates, String query, TemplateSort sort) {
-  final q = query.toLowerCase();
+  final q = query.trim().toLowerCase();
   final list = query.trim().isEmpty
       ? [...templates]
       : [
@@ -109,6 +110,8 @@ class _TemplatesViewState extends ConsumerState<TemplatesView> {
   List<ProjectTemplate> _templates = const [];
   bool _loaded = false;
   String? _loadError;
+  int _loadSeq = 0;
+  bool _syncing = false;
   late TemplateSort _sort = TemplateSort.parse(_prefs.getItem(templateSortKey));
 
   UiPrefsStore get _prefs => widget.prefs ?? UiPrefsStore.instance;
@@ -152,16 +155,17 @@ class _TemplatesViewState extends ConsumerState<TemplatesView> {
       ghToasts.pushToast(GhToastType.success, ghTr('template_updated_toast', args: {'name': t.name, 'version': update.latestVersion}));
       await _load();
     } catch (e) {
-      ghToasts.pushToast(GhToastType.error, ghTr('template_update_failed', args: {'name': t.name, 'error': '$e'}));
+      ghToasts.pushToast(GhToastType.error, ghTr('template_update_failed', args: {'name': t.name, 'error': friendlyError(e)}));
     } finally {
       if (mounted) setState(() => _updating.remove(t.id));
     }
   }
 
   Future<void> _load() async {
+    final seq = ++_loadSeq;
     try {
       final list = await TemplatesApi.list();
-      if (mounted) {
+      if (mounted && seq == _loadSeq) {
         setState(() {
           _templates = list;
           _loadError = null;
@@ -169,12 +173,14 @@ class _TemplatesViewState extends ConsumerState<TemplatesView> {
         if (list.any((t) => t.sourceAssetId != null)) ref.read(templateUpdatesProvider.notifier).refresh().ignore();
       }
     } catch (e) {
-      if (mounted) setState(() => _loadError = '$e');
+      if (mounted && seq == _loadSeq) setState(() => _loadError = friendlyError(e));
     }
-    if (mounted) setState(() => _loaded = true);
+    if (mounted && seq == _loadSeq) setState(() => _loaded = true);
   }
 
   Future<void> _sync() async {
+    if (_syncing) return;
+    _syncing = true;
     final tray = ref.read(taskTrayProvider.notifier);
     tray.registerTask(
       TrayTask(
@@ -191,9 +197,11 @@ class _TemplatesViewState extends ConsumerState<TemplatesView> {
       tray.scheduleRemoval(_syncTaskId, const Duration(seconds: 3));
       await _load();
     } catch (e) {
-      tray.updateTask(_syncTaskId, status: TaskStatus.error, errorMessage: '$e');
+      tray.updateTask(_syncTaskId, status: TaskStatus.error, errorMessage: friendlyError(e));
       tray.scheduleRemoval(_syncTaskId, const Duration(seconds: 6));
       rethrow;
+    } finally {
+      _syncing = false;
     }
   }
 
@@ -246,7 +254,7 @@ class _TemplatesViewState extends ConsumerState<TemplatesView> {
         );
       }
     } catch (e) {
-      ghToasts.pushToast(GhToastType.error, '$e');
+      ghToasts.pushToast(GhToastType.error, friendlyError(e));
     }
   }
 
@@ -277,7 +285,7 @@ class _TemplatesViewState extends ConsumerState<TemplatesView> {
 
   Widget _local(BuildContext context, GhTheme theme) {
     final updates = {for (final u in ref.watch(templateUpdatesProvider).data) u.templateId: u};
-    final query = _search.text;
+    final query = _search.text.trim();
     if (!_loaded) {
       return GhCardGrid.fill(rows: 1, builder: (context, i) => GhCardSkeleton(key: ValueKey('template-skeleton-$i'), mediaHeight: null));
     }
@@ -335,7 +343,7 @@ class _TemplatesViewState extends ConsumerState<TemplatesView> {
                   spacing: theme.space(1.5),
                   children: [
                     Text(
-                      '${ghTr('sort')}:',
+                      ghTr('versions:label_colon', args: {'label': ghTr('sort')}),
                       style: theme.text(size: GhTextSize.xs, color: theme.muted),
                     ),
                     Text(

@@ -8,7 +8,10 @@ import '../ui/controls/spin.dart';
 import '../ui/controls/text_input.dart';
 import '../ui/core/i18n.dart';
 import '../ui/core/tooltip.dart';
+import '../ui/feedback/confirm_dialog.dart';
+import '../ui/feedback/confirm_removal.dart';
 import '../ui/feedback/modal_shell.dart';
+import '../ui/reusables/state_panel.dart';
 import '../ui/shell/smooth_scroll.dart';
 import 'git_actions.dart';
 import 'git_branch_menu.dart';
@@ -90,6 +93,20 @@ class _GitBranchesTabState extends State<GitBranchesTab> {
     await gitAct(action, gitTr(success));
   }
 
+  Future<void> _dropStash(int index, String ref) async {
+    if (_git.busy != null) return;
+    final ok = await confirmRemoval(
+      context,
+      RemovalConfirm.gitStashDrop,
+      title: gitTr('drop_stash_title', args: {'stash': ref}),
+      description: gitTr('drop_stash_desc'),
+      confirmLabel: gitTr('drop_stash'),
+      variant: GhConfirmVariant.danger,
+    );
+    if (!ok || !mounted) return;
+    await _stashAction(() => _git.stashDrop(index), 'stash_dropped_ok');
+  }
+
   Widget _branchesSection(GhTheme theme) {
     final query = _search.text.trim().toLowerCase();
     final branches = [
@@ -115,6 +132,8 @@ class _GitBranchesTabState extends State<GitBranchesTab> {
         ),
         if (_git.branchesLoading)
           _hint(theme, ghTr('loading'))
+        else if (_git.branches.isEmpty && _git.branchesError)
+          GhStatePanel.error(title: ghTr('app_error_title'), compact: true, onRetry: _git.retryRefs)
         else if (branches.isEmpty)
           _hint(theme, gitTr('no_branches'))
         else
@@ -149,7 +168,10 @@ class _GitBranchesTabState extends State<GitBranchesTab> {
               : GhIcon(GhIcons.download, size: theme.space(3.5), color: theme.muted),
           onPressed: busy || _git.files.isEmpty ? null : () => _stashAction(_git.stash, 'changes_stashed_ok'),
         ),
-        for (final s in stashes) _stashRow(theme, s, busy),
+        if (stashes.isEmpty && _git.stashesError)
+          GhStatePanel.error(title: ghTr('app_error_title'), compact: true, onRetry: _git.retryRefs)
+        else
+          for (final s in stashes) _stashRow(theme, s, busy),
       ],
     );
   }
@@ -182,7 +204,7 @@ class _GitBranchesTabState extends State<GitBranchesTab> {
           icon: GhIcons.trash,
           hover: theme.danger,
           spin: _git.busy == 'stash:drop:$index',
-          onPressed: busy ? null : () => _stashAction(() => _git.stashDrop(index), 'stash_dropped_ok'),
+          onPressed: busy ? null : () => _dropStash(index, ref),
         ),
       ],
       child: Row(
@@ -220,6 +242,9 @@ class _GitBranchesTabState extends State<GitBranchesTab> {
   Widget? _remotes(GhTheme theme) {
     if (_git.remotesLoading) return null;
     final remotes = _git.remotes;
+    if (remotes.isEmpty && _git.remotesError) {
+      return GhStatePanel.error(title: ghTr('app_error_title'), compact: true, onRetry: _git.retryRefs);
+    }
     if (remotes.isEmpty) return DashedNote(text: gitTr('no_remotes'));
     if (remotes.length < 2) return null;
     return Column(
@@ -264,6 +289,7 @@ class _GitBranchesTabState extends State<GitBranchesTab> {
               GitTagsSection(controller: _git),
               GitWorktrees(
                 key: ValueKey(_git.path),
+                controller: _git,
                 project: widget.project,
                 onSwitchProject: widget.onSwitchProject,
                 onChanged: () {

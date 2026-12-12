@@ -102,13 +102,16 @@ class GitStatusBlock extends StatelessWidget {
   final bool autoFetch;
   final Widget branchButton;
 
-  static String? _busyLabel(String? busy) => switch (busy) {
-    'push' || 'publish' => gitTr('pushing'),
-    'pull' => gitTr('pulling'),
-    'fetch' => gitTr('fetching'),
-    'sync' => ghTr('syncing'),
-    _ => null,
-  };
+  static String? _busyLabel(String? busy) {
+    if (busy == null) return null;
+    if (busy == 'push' || busy == 'publish' || busy.startsWith('publish:')) return gitTr('pushing');
+    return switch (busy) {
+      'pull' => gitTr('pulling'),
+      'fetch' => gitTr('fetching'),
+      'sync' => ghTr('syncing'),
+      _ => null,
+    };
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -179,6 +182,9 @@ class GitStatusBlock extends StatelessWidget {
             behind: canSync && !unpublished ? behind : 0,
             menuEnabled: !remoteOff,
             publish: action == GitSyncAction.publish,
+            disabledHint: controller.remotesLoading || canSync
+                ? null
+                : (controller.remotes.isEmpty ? gitTr('sync_no_remote') : gitTr('sync_detached')),
           ),
           remote: remote,
           ciStatus: controller.currentPrStatus,
@@ -272,7 +278,11 @@ class _SyncControl extends StatelessWidget {
     required this.menuEnabled,
     this.publish = false,
     this.expand = false,
+    this.disabledHint,
   });
+
+  /// Why Sync is off, shown as its tooltip.
+  final String? disabledHint;
 
   /// Fills its line, for the narrow layout where Sync gets a line of its own.
   final bool expand;
@@ -287,6 +297,7 @@ class _SyncControl extends StatelessWidget {
     menuEnabled: menuEnabled,
     publish: publish,
     expand: true,
+    disabledHint: disabledHint,
   );
 
   static TextStyle _labelStyle(GhTheme theme, Color color) =>
@@ -384,7 +395,7 @@ class _SyncControl extends StatelessWidget {
             disabledCursor: SystemMouseCursors.forbidden,
             borderRadius: mainRadius,
             semanticLabel: [label, ...counts].join(', '),
-            tooltip: counts.isEmpty ? null : counts.join(', '),
+            tooltip: counts.isEmpty ? (disabled ? disabledHint : null) : counts.join(', '),
             excludeChildSemantics: true,
             rippleColor: theme.onAccent,
             builder: (context, states) {

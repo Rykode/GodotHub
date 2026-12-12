@@ -26,6 +26,7 @@ class BulkTagModal extends StatefulWidget {
 class _BulkTagModalState extends State<BulkTagModal> {
   final TextEditingController _input = TextEditingController();
   late List<Project> _projects = widget.projects;
+  bool _busy = false;
 
   @override
   void initState() {
@@ -41,27 +42,41 @@ class _BulkTagModalState extends State<BulkTagModal> {
 
   List<(String, int)> get _allTags {
     final counts = <String, int>{};
+    final labels = <String, String>{};
     for (final p in _projects) {
-      for (final tag in p.tags) {
+      for (final tag in p.tags.map((t) => t.toLowerCase()).toSet()) {
         counts[tag] = (counts[tag] ?? 0) + 1;
       }
+      for (final tag in p.tags) {
+        labels.putIfAbsent(tag.toLowerCase(), () => tag);
+      }
     }
-    return stableSorted([for (final e in counts.entries) (e.key, e.value)], (a, b) => b.$2.compareTo(a.$2));
+    return stableSorted([for (final e in counts.entries) (labels[e.key]!, e.value)], (a, b) => b.$2.compareTo(a.$2));
   }
 
   Future<bool> _apply(List<String> Function(List<String> tags) fn) async {
+    if (_busy) return false;
+    setState(() => _busy = true);
     final save = widget.saveTags ?? ProjectsApi.saveTags;
     final next = <Project>[];
     Object? failure;
-    for (final p in _projects) {
-      try {
-        next.add(await save(p.id, p.path, fn(p.tags)));
-      } catch (e) {
-        failure ??= e;
-        next.add(p);
+    try {
+      for (final p in _projects) {
+        try {
+          next.add(await save(p.id, p.path, fn(p.tags)));
+        } catch (e) {
+          failure ??= e;
+          next.add(p);
+        }
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _projects = next.length == _projects.length ? next : _projects;
+          _busy = false;
+        });
       }
     }
-    if (mounted) setState(() => _projects = next);
     widget.onApplied();
     if (failure != null) ghToasts.pushToast(GhToastType.error, '$failure');
     return failure == null;
@@ -69,17 +84,20 @@ class _BulkTagModalState extends State<BulkTagModal> {
 
   Future<void> _addTag() async {
     final tag = _input.text.trim();
-    if (tag.isEmpty) return;
-    _input.clear();
-    final ok = await _apply((tags) => tags.contains(tag) ? tags : [...tags, tag]);
-    if (ok) ghToasts.pushToast(GhToastType.success, ghTr('tags_added_to_selection', count: _projects.length));
+    if (tag.isEmpty || _busy) return;
+    final lower = tag.toLowerCase();
+    final ok = await _apply((tags) => tags.any((t) => t.toLowerCase() == lower) ? tags : [...tags, tag]);
+    if (!ok) return;
+    if (mounted) _input.clear();
+    ghToasts.pushToast(GhToastType.success, ghTr('tags_added_to_selection', count: _projects.length));
   }
 
   Future<void> _removeTag(String tag) async {
+    final lower = tag.toLowerCase();
     final ok = await _apply(
       (tags) => [
         for (final t in tags)
-          if (t != tag) t,
+          if (t.toLowerCase() != lower) t,
       ],
     );
     if (ok) ghToasts.pushToast(GhToastType.success, ghTr('tags_removed_from_selection', count: _projects.length));
@@ -90,7 +108,7 @@ class _BulkTagModalState extends State<BulkTagModal> {
     final theme = GhTheme.of(context);
     final tr = context.tr.common;
     final tags = _allTags;
-    final enabled = _input.text.trim().isNotEmpty;
+    final enabled = !_busy && _input.text.trim().isNotEmpty;
     return GhModalShell(
       icon: GhIcon(GhIcons.tags, size: theme.space(5), color: theme.ink),
       title: tr.bulk_tags_title,
@@ -175,7 +193,7 @@ class _BulkTagModalState extends State<BulkTagModal> {
                             style: theme.text(size: GhTextSize.x3s, mono: true, color: theme.mutedText(0.5)),
                           ),
                           GhPressable(
-                            onPressed: () => _removeTag(tag),
+                            onPressed: _busy ? null : () => _removeTag(tag),
                             semanticLabel: tr.remove_tag.args({'tag': tag}),
                             tooltip: tr.remove_tag.args({'tag': tag}),
                             borderRadius: BorderRadius.circular(theme.rem(0.25)),

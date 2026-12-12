@@ -285,7 +285,7 @@ class _DismissButton extends StatelessWidget {
         boxShadow: states.active ? GhShadows.hoverLift() : const [],
         child: GhIconMotionScale(
           states: states,
-          child: GhAnimatedIcon(GhIcons.x, size: theme.space(4), color: states.active ? theme.ink : theme.muted.withValues(alpha: 0.6)),
+          child: GhAnimatedIcon(GhIcons.x, size: theme.space(4), color: states.active ? theme.ink : theme.mutedText(0.6)),
         ),
       ),
     );

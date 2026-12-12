@@ -176,7 +176,13 @@ class _GitCommitBarState extends State<GitCommitBar> {
 
   bool get _checking => widget.precommit?.isBlocked(widget.controller.path) ?? false;
 
-  bool get _canCommit => _hasMessage && widget.controller.busy == null && !_checking;
+  /// Something to commit: changed files, or a merge that finishes with a commit of its own. An unknown list (the read failed) does not block.
+  bool get _hasChanges {
+    final git = widget.controller;
+    return git.files.isNotEmpty || git.merging || git.changesError;
+  }
+
+  bool get _canCommit => _hasMessage && _hasChanges && widget.controller.busy == null && !_checking;
 
   @override
   Widget build(BuildContext context) {
@@ -189,6 +195,8 @@ class _GitCommitBarState extends State<GitCommitBar> {
     final branch = gitBusyArg(git.busy, 'switch:') ?? git.currentBranchName;
     final tooltip = protected
         ? gitTr('protected_branch_tooltip', args: {'branch': branch})
+        : !_hasChanges
+        ? gitTr('commit_nothing')
         : _hasMessage
         ? gitTr('commit')
         : ghTr('git_commit_placeholder');
@@ -357,7 +365,7 @@ class GitRemoteLink extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = GhTheme.of(context);
-    void open() => OpenerApi.openUrl(remote.webUrl).catchError((Object e) => ghToasts.pushToast(GhToastType.error, '$e'));
+    void open() => OpenerApi.openUrl(remote.webUrl).catchError((Object e) => ghToasts.pushToast(GhToastType.error, gitShortError(e)));
     return GhTooltip(
       message: remote.webUrl,
       child: GhPressable(

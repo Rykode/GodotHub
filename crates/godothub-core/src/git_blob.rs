@@ -99,6 +99,9 @@ pub fn read_blob(project: &str, file: &str, rev: &str, cap: u64) -> AppResult<Bl
     if rev.is_empty() {
         return Ok(absent());
     }
+    if rev.starts_with('-') || rev.chars().any(char::is_control) {
+        return Err(AppError::Message("That is not a valid revision.".into()));
+    }
     let (size, read): (u64, Box<dyn Fn() -> AppResult<Vec<u8>>>) = if rev == REV_WORKTREE {
         let p = std::path::Path::new(project).join(file);
         match std::fs::metadata(&p) {
@@ -259,9 +262,10 @@ pub fn large_pending(project: &str, threshold: u64) -> AppResult<Vec<LargeStaged
     if big.is_empty() {
         return Ok(big);
     }
+    // The paths from `status` are relative to the repository top, so check-attr runs from there.
     let mut child = git_command()
         .args(["check-attr", "-z", "--stdin", "filter"])
-        .current_dir(project)
+        .current_dir(&top)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())

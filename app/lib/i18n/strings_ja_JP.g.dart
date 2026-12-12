@@ -68,6 +68,7 @@ class _Translations$changelog$ja_JP extends Translations$changelog$en_US {
 	@override String get fixed => '修正';
 	@override String get improved => '改善';
 	@override String get changelog_load_failed => '変更履歴の読み込みに失敗しました';
+	@override String get migration_title => 'Moved to Flutter';
 }
 
 // Path: common
@@ -199,6 +200,7 @@ class _Translations$common$ja_JP extends Translations$common$en_US {
 	@override String get play_project => '実行';
 	@override String get play_project_tooltip => 'エディタを開かずにゲームを実行します';
 	@override String get no_version_selected => 'バージョンが未選択';
+	@override String get version_not_installed => 'Godot {{version}} is not installed';
 	@override String get open_with_console => 'コンソール付きで開く';
 	@override String get open_folder => 'フォルダを開く';
 	@override String get open_in_ide => 'IDE で開く';
@@ -439,6 +441,11 @@ class _Translations$common$ja_JP extends Translations$common$en_US {
 	@override String get asset_prev_page => '前のページ';
 	@override String get asset_next_page => '次のページ';
 	@override String get asset_page_x_of_y => '{{total}} ページ中 {{page}} ページ目';
+	@override String get asset_support_official => 'Official';
+	@override String get asset_support_featured => 'Featured';
+	@override String get asset_support_community => 'Community';
+	@override String get asset_support_testing => 'Testing';
+	@override String get asset_install_busy => 'Another install is still running';
 	@override String template_your_templates({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('ja'))(count,
 		other: 'テンプレート',
 	);
@@ -1108,6 +1115,108 @@ class _Translations$common$ja_JP extends Translations$common$en_US {
 	@override String get asset_store_license_za => 'ライセンス（降順）';
 	@override String get templates_asset_library_btn => 'アセットライブラリ';
 	@override String get kanban_resize_columns => 'ドラッグして列の幅を変更';
+	@override String get tray_show => 'Show GOLEM';
+	@override String get tray_recent => 'Open Recent';
+	@override String get tray_no_recent => 'No recent projects';
+	@override String get tray_quit => 'Quit';
+	@override String get sidebar_menu_title => 'The Menu';
+	@override String get dismiss_survey => 'Dismiss survey';
+	@override String get dismiss_announcement => 'Dismiss GOLEM announcement';
+	@override String get color_picker_saturation_value => 'Saturation and brightness';
+	@override String get color_picker_hue => 'Hue';
+	@override String get color_hex_label => 'Color {{hex}}';
+	@override String get workspace_icon_briefcase => 'briefcase';
+	@override String get workspace_icon_house => 'house';
+	@override String get workspace_icon_user => 'user';
+	@override String get workspace_icon_code => 'code';
+	@override String get workspace_icon_gamepad => 'gamepad';
+	@override String get workspace_icon_palette => 'palette';
+	@override String get workspace_icon_graduation_cap => 'graduation cap';
+	@override String get workspace_icon_rocket => 'rocket';
+	@override String get workspace_icon_flask => 'flask';
+	@override String get workspace_icon_heart => 'heart';
+	@override String get workspace_icon_dumbbell => 'dumbbell';
+	@override String get workspace_icon_book => 'book';
+	@override String get workspace_icon_star => 'star';
+	@override String get workspace_icon_bell => 'bell';
+	@override String get workspace_icon_pin => 'pin';
+	@override String get workspace_icon_lock => 'lock';
+	@override String get workspace_icon_eye => 'eye';
+	@override String get workspace_icon_key => 'key';
+	@override String get workspace_icon_shield => 'shield';
+	@override String get workspace_icon_flag => 'flag';
+	@override String get workspace_icon_lightbulb => 'lightbulb';
+	@override String get workspace_icon_gift => 'gift';
+	@override String get workspace_icon_calendar => 'calendar';
+	@override String get workspace_icon_chart_bar => 'chart bar';
+	@override String get workspace_icon_wallet => 'wallet';
+	@override String get workspace_icon_cart => 'cart';
+	@override String get workspace_icon_store => 'store';
+	@override String get workspace_icon_target => 'target';
+	@override String get workspace_icon_trophy => 'trophy';
+	@override String get workspace_icon_medal => 'medal';
+	@override String get workspace_icon_crown => 'crown';
+	@override String get workspace_icon_book_open => 'book open';
+	@override String get workspace_icon_pencil => 'pencil';
+	@override String get workspace_icon_clock => 'clock';
+	@override String get workspace_icon_stopwatch => 'stopwatch';
+	@override String get workspace_icon_terminal => 'terminal';
+	@override String get workspace_icon_git_branch => 'git branch';
+	@override String get workspace_icon_bug => 'bug';
+	@override String get workspace_icon_gear => 'gear';
+	@override String get workspace_icon_monitor => 'monitor';
+	@override String get workspace_icon_hard_drive => 'hard drive';
+	@override String get workspace_icon_laptop => 'laptop';
+	@override String get workspace_icon_phone => 'phone';
+	@override String get workspace_icon_chip => 'chip';
+	@override String get workspace_icon_database => 'database';
+	@override String get workspace_icon_server => 'server';
+	@override String get workspace_icon_cloud => 'cloud';
+	@override String get workspace_icon_globe => 'globe';
+	@override String get workspace_icon_robot => 'robot';
+	@override String get workspace_icon_puzzle => 'puzzle';
+	@override String get workspace_icon_cube => 'cube';
+	@override String get workspace_icon_plug => 'plug';
+	@override String get workspace_icon_wrench => 'wrench';
+	@override String get workspace_icon_hammer => 'hammer';
+	@override String get workspace_icon_camera => 'camera';
+	@override String get workspace_icon_music => 'music';
+	@override String get workspace_icon_film => 'film';
+	@override String get workspace_icon_paintbrush => 'paintbrush';
+	@override String get workspace_icon_mic => 'mic';
+	@override String get workspace_icon_headphones => 'headphones';
+	@override String get workspace_icon_image => 'image';
+	@override String get workspace_icon_scissors => 'scissors';
+	@override String get workspace_icon_wand => 'wand';
+	@override String get workspace_icon_leaf => 'leaf';
+	@override String get workspace_icon_tree => 'tree';
+	@override String get workspace_icon_mountain => 'mountain';
+	@override String get workspace_icon_paw => 'paw';
+	@override String get workspace_icon_fish => 'fish';
+	@override String get workspace_icon_flower => 'flower';
+	@override String get workspace_icon_snowflake => 'snowflake';
+	@override String get workspace_icon_droplet => 'droplet';
+	@override String get workspace_icon_bolt => 'bolt';
+	@override String get workspace_icon_flame => 'flame';
+	@override String get workspace_icon_sun => 'sun';
+	@override String get workspace_icon_moon => 'moon';
+	@override String get workspace_icon_plane => 'plane';
+	@override String get workspace_icon_ship => 'ship';
+	@override String get workspace_icon_car => 'car';
+	@override String get workspace_icon_bike => 'bike';
+	@override String get workspace_icon_map_pin => 'map pin';
+	@override String get workspace_icon_compass => 'compass';
+	@override String get workspace_icon_anchor => 'anchor';
+	@override String get workspace_icon_tent => 'tent';
+	@override String get workspace_icon_umbrella => 'umbrella';
+	@override String get workspace_icon_coffee => 'coffee';
+	@override String get workspace_icon_pizza => 'pizza';
+	@override String get workspace_icon_dice => 'dice';
+	@override String get workspace_icon_ghost => 'ghost';
+	@override String get workspace_icon_skull => 'skull';
+	@override String get workspace_icon_sword => 'sword';
+	@override String get workspace_icon_bomb => 'bomb';
+	@override String get workspace_icon_magnet => 'magnet';
 }
 
 // Path: dashboard
@@ -1211,6 +1320,14 @@ class _Translations$dashboard$ja_JP extends Translations$dashboard$en_US {
 	@override String get dashboard_range_yearly => '年';
 	@override String get dashboard_activity_tracked => '記録';
 	@override String get dashboard_activity_peak => 'ピーク';
+	@override String get unit_kb => 'KB';
+	@override String get unit_mb => 'MB';
+	@override String get unit_gb => 'GB';
+	@override String get unit_h => 'h';
+	@override String get unit_m => 'm';
+	@override String get unit_s => 's';
+	@override String get time_am => 'AM';
+	@override String get time_pm => 'PM';
 }
 
 // Path: git
@@ -1506,14 +1623,26 @@ class _Translations$git$ja_JP extends Translations$git$en_US {
 	@override String get split_include => 'このコミットを含める';
 	@override String get split_message => 'コミットメッセージ';
 	@override String get split_merge_up => '直前のコミットにまとめる';
-	@override String get split_files => '{{count}} 個のファイル';
+	@override String split_files({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('ja'))(count,
+		other: '${count} 個のファイル',
+	);
 	@override String get split_more => 'ほか {{count}} 件';
-	@override String get split_confirm => '{{count}} 件のコミットを作成';
-	@override String get split_done => '{{count}} 件のコミットを作成しました。';
-	@override String get split_left_unstaged => '一部だけステージされていた {{count}} 個のファイルは未ステージのままです。変更は作業ツリーに残っています。';
-	@override String get split_stopped => '「{{message}}」で停止しました（{{error}}）。作成済みのコミットは {{count}} 件です（{{landed}}）。残りの変更は作業ツリーにあります。';
+	@override String split_confirm({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('ja'))(count,
+		other: '${count} 件のコミットを作成',
+	);
+	@override String split_done({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('ja'))(count,
+		other: '${count} 件のコミットを作成しました。',
+	);
+	@override String split_left_unstaged({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('ja'))(count,
+		other: '一部だけステージされていた ${count} 個のファイルは未ステージのままです。変更は作業ツリーに残っています。',
+	);
+	@override String split_stopped({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('ja'))(count,
+		other: '「{{message}}」で停止しました（{{error}}）。作成済みのコミットは ${count} 件です（{{landed}}）。残りの変更は作業ツリーにあります。',
+	);
 	@override String get split_stopped_none => '「{{message}}」で停止しました（{{error}}）。コミットは作成されておらず、変更はそのまま残っています。';
-	@override String get split_skipped_empty => 'コミットする実質的な変更がないグループが {{count}} 件あったため、スキップしました。改行コードのみの変更などが該当します。';
+	@override String split_skipped_empty({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('ja'))(count,
+		other: 'コミットする実質的な変更がないグループが ${count} 件あったため、スキップしました。改行コードのみの変更などが該当します。',
+	);
 	@override String get pr_state_open => 'オープン';
 	@override String get pr_state_draft => '下書き';
 	@override String get pr_state_merged => 'マージ済み';
@@ -1662,6 +1791,29 @@ class _Translations$git$ja_JP extends Translations$git$en_US {
 	@override String get precommit_context_changed => 'チェック中にプロジェクトまたはブランチが切り替わったため、コミットしませんでした。';
 	@override String get rebase_stash_conflict => 'リベースは完了しましたが、退避した変更の復元時に {{count}} 件のファイルで競合が発生しました。スタッシュは保持されています。該当ファイルの競合マーカーを解消するか、再度 stash pop を実行してください。';
 	@override String get asset_too_many_pixels => '{{width}} × {{height}} ピクセル（{{size}}）。画像が大きすぎるためプレビューできません。';
+	@override String get pushing => 'Pushing…';
+	@override String get pulling => 'Pulling…';
+	@override String get no_current_branch => 'There is no current branch.';
+	@override String get no_remote_configured => 'No git remote is configured for this project';
+	@override String get worktree_open_editor => 'Open in Godot';
+	@override String get history_capped => 'Showing the latest {{count}} commits';
+	@override String get delete_branch_title => 'Delete {{branch}}?';
+	@override String get delete_branch_desc => 'The branch is removed from this repository. Commits that exist only on this branch can be lost.';
+	@override String get drop_stash_title => 'Drop {{stash}}?';
+	@override String get drop_stash_desc => 'The stashed changes are deleted and cannot be brought back.';
+	@override String get discard_all_confirm_title => 'Discard all changes?';
+	@override String get discard_all_confirm_desc => 'Your uncommitted changes are put in a stash first, so you can bring them back from the Branches tab.';
+	@override String get sync_no_remote => 'Add a remote to sync this repository.';
+	@override String get sync_detached => 'Sync needs a branch, but HEAD is detached.';
+	@override String get group_action_filtered => 'Clear the filter to stage or unstage everything';
+	@override String get commit_nothing => 'There are no changes to commit';
+	@override String get merge_resolved_hint => 'All conflicts are resolved. Commit to finish the merge.';
+	@override String get markers_left_title => 'Conflict markers are still in the file';
+	@override String get markers_left_desc => '{{file}} still has conflict markers (<<<<<<< or >>>>>>>). Mark it as resolved anyway?';
+	@override String get markers_left_confirm => 'Mark as resolved';
+	@override String get operation_busy => 'Another git operation is still running. Try again in a moment.';
+	@override String get snapshot_rollback_dirty_kept => 'The changes that were not committed at the time could not be put back. They are still saved as snapshot {{id}}.';
+	@override String get snapshot_rollback_moved => 'The branch has moved since the snapshot, so the restored files show as changes against it. Review them before committing.';
 }
 
 // Path: nav
@@ -1911,6 +2063,9 @@ class _Translations$settings$ja_JP extends Translations$settings$en_US {
 	@override String get confirm_version_uninstall => 'Godot のバージョンをアンインストール';
 	@override String get confirm_export_templates_remove => 'エクスポートテンプレートを削除';
 	@override String get confirm_export_templates_orphan_delete => '残っているエクスポートテンプレートを削除';
+	@override String get confirm_git_branch_delete => 'Delete a Git branch';
+	@override String get confirm_git_stash_drop => 'Drop a Git stash';
+	@override String get confirm_git_discard_all => 'Discard all changes';
 	@override String get animation_intensity_label => 'アニメーションの強さ';
 	@override String get animation_full => 'フル';
 	@override String get animation_subtle => '控えめ';
@@ -2120,6 +2275,25 @@ class _Translations$settings$ja_JP extends Translations$settings$en_US {
 	@override String get git_feat_scene_merge_info => 'シーンファイルのマージ競合をノードごとに解決できます。競合マーカーを手動で編集する必要はありません。';
 	@override String get git_feat_asset_preview_info => '画像、音声などのバイナリファイルの変更前後をプレビューし、コミット時に大きなファイルがあれば警告します。';
 	@override String get git_accounts_title => 'アカウント';
+	@override String get launch_error_download => 'Download';
+	@override String get tag_no_comma => 'Tags cannot contain commas.';
+	@override String get data_import_confirm_title => 'Replace current data?';
+	@override String get data_import_settings_confirm => 'Importing replaces your current settings with the ones in this file.';
+	@override String get data_import_workspace_confirm => 'Restoring replaces this workspace\'s settings, projects and categories with the backup.';
+	@override String get data_import_app_confirm => 'Restoring replaces all settings, workspaces, projects and categories with the backup. Workspaces that are not in the backup are removed.';
+	@override String get importing => 'Importing…';
+	@override String get git_disconnect_confirm_title => 'Disconnect this account?';
+	@override String get git_disconnect_confirm_desc => 'You will need to sign in again before you can push or pull with it.';
+	@override String get git_pat_remove_confirm_title => 'Remove this token?';
+	@override String get git_pat_remove_confirm_desc => 'The saved token for {{host}} is deleted from this device.';
+	@override String get os_decorations_relaunch_failed => 'The app could not restart, so the window style was left unchanged.';
+	@override String get app_data_deleted_restart_failed => 'App data was deleted, but the app could not restart. Close and reopen it to finish.';
+	@override String get saved_to_path => 'Saved to {{path}}';
+	@override String get create_remote_failed_title => 'Could not create the remote repository';
+	@override String get alias_name_reserved => '"{{name}}" is reserved for the GOLEM command line tool.';
+	@override String get alias_name_invalid => 'Use a name without spaces or any of \ / : * ? " < > |.';
+	@override String get alias_name_exists => 'An alias named "{{name}}" already exists.';
+	@override String get survey_thanks => 'Thanks for your feedback!';
 }
 
 // Path: todos
@@ -2437,6 +2611,8 @@ class _Translations$versions$ja_JP extends Translations$versions$en_US {
 	@override String get view_release_page => 'リリースページを表示';
 	@override String get update_available_tag => '{{tag}} が利用可能です';
 	@override String get templates_none_hint => 'このバージョンでプロジェクトをエクスポートするには、エクスポートテンプレートをインストールしてください。';
+	@override String get label_colon => '{{label}}:';
+	@override String get label_value => '{{label}}: {{value}}';
 }
 
 // Path: common.project_doctor
@@ -2744,6 +2920,7 @@ extension on TranslationsJaJp {
 			'changelog.fixed' => '修正',
 			'changelog.improved' => '改善',
 			'changelog.changelog_load_failed' => '変更履歴の読み込みに失敗しました',
+			'changelog.migration_title' => 'Moved to Flutter',
 			'common.new_project' => '新規プロジェクト',
 			'common.import_project' => 'プロジェクトをインポート',
 			'common.search' => '検索',
@@ -2864,6 +3041,7 @@ extension on TranslationsJaJp {
 			'common.play_project' => '実行',
 			'common.play_project_tooltip' => 'エディタを開かずにゲームを実行します',
 			'common.no_version_selected' => 'バージョンが未選択',
+			'common.version_not_installed' => 'Godot {{version}} is not installed',
 			'common.open_with_console' => 'コンソール付きで開く',
 			'common.open_folder' => 'フォルダを開く',
 			'common.open_in_ide' => 'IDE で開く',
@@ -3097,6 +3275,11 @@ extension on TranslationsJaJp {
 			'common.asset_prev_page' => '前のページ',
 			'common.asset_next_page' => '次のページ',
 			'common.asset_page_x_of_y' => '{{total}} ページ中 {{page}} ページ目',
+			'common.asset_support_official' => 'Official',
+			'common.asset_support_featured' => 'Featured',
+			'common.asset_support_community' => 'Community',
+			'common.asset_support_testing' => 'Testing',
+			'common.asset_install_busy' => 'Another install is still running',
 			'common.template_your_templates' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('ja'))(count, other: 'テンプレート', ), 
 			'common.template_your_templates_one' => 'テンプレート',
 			'common.template_your_templates_other' => 'テンプレート',
@@ -3238,6 +3421,8 @@ extension on TranslationsJaJp {
 			'common.check_updates_rate_limited' => 'GitHub のレート制限に達しました',
 			'common.check_updates_token_rejected' => 'GitHub のトークンが拒否されました',
 			'common.check_updates_rate_limited_hint' => 'GitHub は匿名のリクエストを 1 時間あたり 60 回までしか許可しておらず、この上限は同じネットワークの全員で共有されます。「設定」でパーソナルアクセストークンを追加すると 1 時間あたり 5,000 回に増え、Godot バージョンの取得にも利用されます。',
+			_ => null,
+		} ?? switch (path) {
 			'common.check_updates_rate_limited_token_hint' => '保存済みの GitHub トークンが拒否されました。有効期限が切れたか、失効した可能性があります。「設定」でテストし、必要なら差し替えてください。',
 			'common.check_updates_add_token' => 'GitHub トークンを追加',
 			'common.check_updates_open_token_settings' => 'トークンの設定を開く',
@@ -3245,8 +3430,6 @@ extension on TranslationsJaJp {
 			'common.check_updates_portable_desc' => 'ポータブル版は自動更新に対応していません。GitHub から最新バージョンをダウンロードし、既存のファイルを置き換えてください。',
 			'common.check_updates_download_from_github' => 'GitHub からダウンロード',
 			'common.check_updates_details' => '更新の詳細',
-			_ => null,
-		} ?? switch (path) {
 			'common.check_updates_log' => 'ログ',
 			'common.check_updates_released' => 'リリース日',
 			'common.check_updates_source' => '取得元',
@@ -3752,6 +3935,8 @@ extension on TranslationsJaJp {
 			'common.vault_add_btn' => 'プロジェクトに追加',
 			'common.vault_add_title' => '保管庫から追加',
 			'common.vault_target_project_label' => '追加先のプロジェクト',
+			_ => null,
+		} ?? switch (path) {
 			'common.vault_target_projects_label' => '追加先のプロジェクト',
 			'common.vault_adding' => '追加中…',
 			'common.vault_overwrite_btn' => 'ファイルを上書き',
@@ -3759,8 +3944,6 @@ extension on TranslationsJaJp {
 			'common.vault_conflict_desc_one' => 'プロジェクトにはすでに {{count}} 件のファイルが存在します。上書きしますか？',
 			'common.vault_conflict_desc_other' => 'プロジェクトにはすでに {{count}} 件のファイルが存在します。上書きしますか？',
 			'common.vault_conflict_summary_desc' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('ja'))(count, other: '選択したプロジェクトには、合計 ${count} 件のファイルがすでに存在します。上書きしますか？', ), 
-			_ => null,
-		} ?? switch (path) {
 			'common.vault_conflict_summary_desc_one' => '選択したプロジェクトには、合計 {{count}} 件のファイルがすでに存在します。上書きしますか？',
 			'common.vault_conflict_summary_desc_other' => '選択したプロジェクトには、合計 {{count}} 件のファイルがすでに存在します。上書きしますか？',
 			'common.vault_added_toast' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('ja'))(count, other: '${count} 件のファイルを追加しました', ), 
@@ -3978,6 +4161,108 @@ extension on TranslationsJaJp {
 			'common.asset_store_license_za' => 'ライセンス（降順）',
 			'common.templates_asset_library_btn' => 'アセットライブラリ',
 			'common.kanban_resize_columns' => 'ドラッグして列の幅を変更',
+			'common.tray_show' => 'Show GOLEM',
+			'common.tray_recent' => 'Open Recent',
+			'common.tray_no_recent' => 'No recent projects',
+			'common.tray_quit' => 'Quit',
+			'common.sidebar_menu_title' => 'The Menu',
+			'common.dismiss_survey' => 'Dismiss survey',
+			'common.dismiss_announcement' => 'Dismiss GOLEM announcement',
+			'common.color_picker_saturation_value' => 'Saturation and brightness',
+			'common.color_picker_hue' => 'Hue',
+			'common.color_hex_label' => 'Color {{hex}}',
+			'common.workspace_icon_briefcase' => 'briefcase',
+			'common.workspace_icon_house' => 'house',
+			'common.workspace_icon_user' => 'user',
+			'common.workspace_icon_code' => 'code',
+			'common.workspace_icon_gamepad' => 'gamepad',
+			'common.workspace_icon_palette' => 'palette',
+			'common.workspace_icon_graduation_cap' => 'graduation cap',
+			'common.workspace_icon_rocket' => 'rocket',
+			'common.workspace_icon_flask' => 'flask',
+			'common.workspace_icon_heart' => 'heart',
+			'common.workspace_icon_dumbbell' => 'dumbbell',
+			'common.workspace_icon_book' => 'book',
+			'common.workspace_icon_star' => 'star',
+			'common.workspace_icon_bell' => 'bell',
+			'common.workspace_icon_pin' => 'pin',
+			'common.workspace_icon_lock' => 'lock',
+			'common.workspace_icon_eye' => 'eye',
+			'common.workspace_icon_key' => 'key',
+			'common.workspace_icon_shield' => 'shield',
+			'common.workspace_icon_flag' => 'flag',
+			'common.workspace_icon_lightbulb' => 'lightbulb',
+			'common.workspace_icon_gift' => 'gift',
+			'common.workspace_icon_calendar' => 'calendar',
+			'common.workspace_icon_chart_bar' => 'chart bar',
+			'common.workspace_icon_wallet' => 'wallet',
+			'common.workspace_icon_cart' => 'cart',
+			'common.workspace_icon_store' => 'store',
+			'common.workspace_icon_target' => 'target',
+			'common.workspace_icon_trophy' => 'trophy',
+			'common.workspace_icon_medal' => 'medal',
+			'common.workspace_icon_crown' => 'crown',
+			'common.workspace_icon_book_open' => 'book open',
+			'common.workspace_icon_pencil' => 'pencil',
+			'common.workspace_icon_clock' => 'clock',
+			'common.workspace_icon_stopwatch' => 'stopwatch',
+			'common.workspace_icon_terminal' => 'terminal',
+			'common.workspace_icon_git_branch' => 'git branch',
+			'common.workspace_icon_bug' => 'bug',
+			'common.workspace_icon_gear' => 'gear',
+			'common.workspace_icon_monitor' => 'monitor',
+			'common.workspace_icon_hard_drive' => 'hard drive',
+			'common.workspace_icon_laptop' => 'laptop',
+			'common.workspace_icon_phone' => 'phone',
+			'common.workspace_icon_chip' => 'chip',
+			'common.workspace_icon_database' => 'database',
+			'common.workspace_icon_server' => 'server',
+			'common.workspace_icon_cloud' => 'cloud',
+			'common.workspace_icon_globe' => 'globe',
+			'common.workspace_icon_robot' => 'robot',
+			'common.workspace_icon_puzzle' => 'puzzle',
+			'common.workspace_icon_cube' => 'cube',
+			'common.workspace_icon_plug' => 'plug',
+			'common.workspace_icon_wrench' => 'wrench',
+			'common.workspace_icon_hammer' => 'hammer',
+			'common.workspace_icon_camera' => 'camera',
+			'common.workspace_icon_music' => 'music',
+			'common.workspace_icon_film' => 'film',
+			'common.workspace_icon_paintbrush' => 'paintbrush',
+			'common.workspace_icon_mic' => 'mic',
+			'common.workspace_icon_headphones' => 'headphones',
+			'common.workspace_icon_image' => 'image',
+			'common.workspace_icon_scissors' => 'scissors',
+			'common.workspace_icon_wand' => 'wand',
+			'common.workspace_icon_leaf' => 'leaf',
+			'common.workspace_icon_tree' => 'tree',
+			'common.workspace_icon_mountain' => 'mountain',
+			'common.workspace_icon_paw' => 'paw',
+			'common.workspace_icon_fish' => 'fish',
+			'common.workspace_icon_flower' => 'flower',
+			'common.workspace_icon_snowflake' => 'snowflake',
+			'common.workspace_icon_droplet' => 'droplet',
+			'common.workspace_icon_bolt' => 'bolt',
+			'common.workspace_icon_flame' => 'flame',
+			'common.workspace_icon_sun' => 'sun',
+			'common.workspace_icon_moon' => 'moon',
+			'common.workspace_icon_plane' => 'plane',
+			'common.workspace_icon_ship' => 'ship',
+			'common.workspace_icon_car' => 'car',
+			'common.workspace_icon_bike' => 'bike',
+			'common.workspace_icon_map_pin' => 'map pin',
+			'common.workspace_icon_compass' => 'compass',
+			'common.workspace_icon_anchor' => 'anchor',
+			'common.workspace_icon_tent' => 'tent',
+			'common.workspace_icon_umbrella' => 'umbrella',
+			'common.workspace_icon_coffee' => 'coffee',
+			'common.workspace_icon_pizza' => 'pizza',
+			'common.workspace_icon_dice' => 'dice',
+			'common.workspace_icon_ghost' => 'ghost',
+			'common.workspace_icon_skull' => 'skull',
+			'common.workspace_icon_sword' => 'sword',
+			'common.workspace_icon_bomb' => 'bomb',
+			'common.workspace_icon_magnet' => 'magnet',
 			'dashboard.greeting_morning' => 'おはようございます',
 			'dashboard.greeting_afternoon' => 'こんにちは',
 			'dashboard.greeting_evening' => 'こんばんは',
@@ -4070,6 +4355,14 @@ extension on TranslationsJaJp {
 			'dashboard.dashboard_range_yearly' => '年',
 			'dashboard.dashboard_activity_tracked' => '記録',
 			'dashboard.dashboard_activity_peak' => 'ピーク',
+			'dashboard.unit_kb' => 'KB',
+			'dashboard.unit_mb' => 'MB',
+			'dashboard.unit_gb' => 'GB',
+			'dashboard.unit_h' => 'h',
+			'dashboard.unit_m' => 'm',
+			'dashboard.unit_s' => 's',
+			'dashboard.time_am' => 'AM',
+			'dashboard.time_pm' => 'PM',
 			'git.remove' => '削除',
 			'git.changes_title' => '変更',
 			'git.branches_title' => 'ブランチ',
@@ -4156,6 +4449,8 @@ extension on TranslationsJaJp {
 			'git.worktree_branch_placeholder' => 'ブランチ名（任意）',
 			'git.worktree_created_ok' => 'ワークツリーを作成しました。',
 			'git.worktree_dirty' => 'コミットされていない変更',
+			_ => null,
+		} ?? switch (path) {
 			'git.remove_worktree' => 'ワークツリーを削除',
 			'git.remove_worktree_confirm_desc' => '{{path}} のワークツリーを削除しますか？ディレクトリは削除されますが、ブランチとコミットは保持されます。',
 			'git.worktree_removed_ok' => 'ワークツリーを削除しました。',
@@ -4273,8 +4568,6 @@ extension on TranslationsJaJp {
 			'git.commit_reset_soft' => 'ここまでリセット（soft）',
 			'git.commit_reset_mixed' => 'ここまでリセット（mixed）',
 			'git.commit_reset_hard' => 'ここまでリセット（hard）',
-			_ => null,
-		} ?? switch (path) {
 			'git.commit_copy_hash' => 'ハッシュをコピー',
 			'git.hash_copied' => 'ハッシュをコピーしました。',
 			'git.reverted_ok' => 'コミットをリバートしました。',
@@ -4358,14 +4651,14 @@ extension on TranslationsJaJp {
 			'git.split_include' => 'このコミットを含める',
 			'git.split_message' => 'コミットメッセージ',
 			'git.split_merge_up' => '直前のコミットにまとめる',
-			'git.split_files' => '{{count}} 個のファイル',
+			'git.split_files' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('ja'))(count, other: '${count} 個のファイル', ), 
 			'git.split_more' => 'ほか {{count}} 件',
-			'git.split_confirm' => '{{count}} 件のコミットを作成',
-			'git.split_done' => '{{count}} 件のコミットを作成しました。',
-			'git.split_left_unstaged' => '一部だけステージされていた {{count}} 個のファイルは未ステージのままです。変更は作業ツリーに残っています。',
-			'git.split_stopped' => '「{{message}}」で停止しました（{{error}}）。作成済みのコミットは {{count}} 件です（{{landed}}）。残りの変更は作業ツリーにあります。',
+			'git.split_confirm' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('ja'))(count, other: '${count} 件のコミットを作成', ), 
+			'git.split_done' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('ja'))(count, other: '${count} 件のコミットを作成しました。', ), 
+			'git.split_left_unstaged' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('ja'))(count, other: '一部だけステージされていた ${count} 個のファイルは未ステージのままです。変更は作業ツリーに残っています。', ), 
+			'git.split_stopped' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('ja'))(count, other: '「{{message}}」で停止しました（{{error}}）。作成済みのコミットは ${count} 件です（{{landed}}）。残りの変更は作業ツリーにあります。', ), 
 			'git.split_stopped_none' => '「{{message}}」で停止しました（{{error}}）。コミットは作成されておらず、変更はそのまま残っています。',
-			'git.split_skipped_empty' => 'コミットする実質的な変更がないグループが {{count}} 件あったため、スキップしました。改行コードのみの変更などが該当します。',
+			'git.split_skipped_empty' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('ja'))(count, other: 'コミットする実質的な変更がないグループが ${count} 件あったため、スキップしました。改行コードのみの変更などが該当します。', ), 
 			'git.pr_state_open' => 'オープン',
 			'git.pr_state_draft' => '下書き',
 			'git.pr_state_merged' => 'マージ済み',
@@ -4514,6 +4807,29 @@ extension on TranslationsJaJp {
 			'git.precommit_context_changed' => 'チェック中にプロジェクトまたはブランチが切り替わったため、コミットしませんでした。',
 			'git.rebase_stash_conflict' => 'リベースは完了しましたが、退避した変更の復元時に {{count}} 件のファイルで競合が発生しました。スタッシュは保持されています。該当ファイルの競合マーカーを解消するか、再度 stash pop を実行してください。',
 			'git.asset_too_many_pixels' => '{{width}} × {{height}} ピクセル（{{size}}）。画像が大きすぎるためプレビューできません。',
+			'git.pushing' => 'Pushing…',
+			'git.pulling' => 'Pulling…',
+			'git.no_current_branch' => 'There is no current branch.',
+			'git.no_remote_configured' => 'No git remote is configured for this project',
+			'git.worktree_open_editor' => 'Open in Godot',
+			'git.history_capped' => 'Showing the latest {{count}} commits',
+			'git.delete_branch_title' => 'Delete {{branch}}?',
+			'git.delete_branch_desc' => 'The branch is removed from this repository. Commits that exist only on this branch can be lost.',
+			'git.drop_stash_title' => 'Drop {{stash}}?',
+			'git.drop_stash_desc' => 'The stashed changes are deleted and cannot be brought back.',
+			'git.discard_all_confirm_title' => 'Discard all changes?',
+			'git.discard_all_confirm_desc' => 'Your uncommitted changes are put in a stash first, so you can bring them back from the Branches tab.',
+			'git.sync_no_remote' => 'Add a remote to sync this repository.',
+			'git.sync_detached' => 'Sync needs a branch, but HEAD is detached.',
+			'git.group_action_filtered' => 'Clear the filter to stage or unstage everything',
+			'git.commit_nothing' => 'There are no changes to commit',
+			'git.merge_resolved_hint' => 'All conflicts are resolved. Commit to finish the merge.',
+			'git.markers_left_title' => 'Conflict markers are still in the file',
+			'git.markers_left_desc' => '{{file}} still has conflict markers (<<<<<<< or >>>>>>>). Mark it as resolved anyway?',
+			'git.markers_left_confirm' => 'Mark as resolved',
+			'git.operation_busy' => 'Another git operation is still running. Try again in a moment.',
+			'git.snapshot_rollback_dirty_kept' => 'The changes that were not committed at the time could not be put back. They are still saved as snapshot {{id}}.',
+			'git.snapshot_rollback_moved' => 'The branch has moved since the snapshot, so the restored files show as changes against it. Review them before committing.',
 			'nav.dashboard' => 'ダッシュボード',
 			'nav.projects' => 'プロジェクト',
 			'nav.projects_count' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('ja'))(count, other: 'プロジェクト', ), 
@@ -4647,6 +4963,8 @@ extension on TranslationsJaJp {
 			'settings.naming_convention_label' => 'ディレクトリの命名規則',
 			'settings.naming_keep' => '入力どおり（My Game）',
 			'settings.naming_kebab' => 'ケバブケース（my-game）',
+			_ => null,
+		} ?? switch (path) {
 			'settings.naming_snake' => 'スネークケース（my_game）',
 			'settings.naming_camel' => 'キャメルケース（myGame）',
 			'settings.naming_pascal' => 'パスカルケース（MyGame）',
@@ -4728,6 +5046,9 @@ extension on TranslationsJaJp {
 			'settings.confirm_version_uninstall' => 'Godot のバージョンをアンインストール',
 			'settings.confirm_export_templates_remove' => 'エクスポートテンプレートを削除',
 			'settings.confirm_export_templates_orphan_delete' => '残っているエクスポートテンプレートを削除',
+			'settings.confirm_git_branch_delete' => 'Delete a Git branch',
+			'settings.confirm_git_stash_drop' => 'Drop a Git stash',
+			'settings.confirm_git_discard_all' => 'Discard all changes',
 			'settings.animation_intensity_label' => 'アニメーションの強さ',
 			'settings.animation_full' => 'フル',
 			'settings.animation_subtle' => '控えめ',
@@ -4787,8 +5108,6 @@ extension on TranslationsJaJp {
 			'settings.restore_modal_todos_other' => '{{count}} 件のタスクを含みます',
 			'settings.restore_modal_project_scan_dirs' => '{{count}} 件のプロジェクトスキャンフォルダが復元されます',
 			'settings.restore_modal_version_scan_dirs' => '{{count}} 件の Godot バージョンフォルダが復元されます',
-			_ => null,
-		} ?? switch (path) {
 			'settings.restore_modal_workspace_list' => 'ワークスペース',
 			'settings.restore_modal_warning' => '現在の設定とワークスペースのデータが上書きされます。変更を反映するにはアプリの再起動が必要です。',
 			'settings.restore_modal_apply_btn' => '適用して再起動',
@@ -4925,6 +5244,25 @@ extension on TranslationsJaJp {
 			'settings.git_feat_scene_merge_info' => 'シーンファイルのマージ競合をノードごとに解決できます。競合マーカーを手動で編集する必要はありません。',
 			'settings.git_feat_asset_preview_info' => '画像、音声などのバイナリファイルの変更前後をプレビューし、コミット時に大きなファイルがあれば警告します。',
 			'settings.git_accounts_title' => 'アカウント',
+			'settings.launch_error_download' => 'Download',
+			'settings.tag_no_comma' => 'Tags cannot contain commas.',
+			'settings.data_import_confirm_title' => 'Replace current data?',
+			'settings.data_import_settings_confirm' => 'Importing replaces your current settings with the ones in this file.',
+			'settings.data_import_workspace_confirm' => 'Restoring replaces this workspace\'s settings, projects and categories with the backup.',
+			'settings.data_import_app_confirm' => 'Restoring replaces all settings, workspaces, projects and categories with the backup. Workspaces that are not in the backup are removed.',
+			'settings.importing' => 'Importing…',
+			'settings.git_disconnect_confirm_title' => 'Disconnect this account?',
+			'settings.git_disconnect_confirm_desc' => 'You will need to sign in again before you can push or pull with it.',
+			'settings.git_pat_remove_confirm_title' => 'Remove this token?',
+			'settings.git_pat_remove_confirm_desc' => 'The saved token for {{host}} is deleted from this device.',
+			'settings.os_decorations_relaunch_failed' => 'The app could not restart, so the window style was left unchanged.',
+			'settings.app_data_deleted_restart_failed' => 'App data was deleted, but the app could not restart. Close and reopen it to finish.',
+			'settings.saved_to_path' => 'Saved to {{path}}',
+			'settings.create_remote_failed_title' => 'Could not create the remote repository',
+			'settings.alias_name_reserved' => '"{{name}}" is reserved for the GOLEM command line tool.',
+			'settings.alias_name_invalid' => 'Use a name without spaces or any of \ / : * ? " < > |.',
+			'settings.alias_name_exists' => 'An alias named "{{name}}" already exists.',
+			'settings.survey_thanks' => 'Thanks for your feedback!',
 			'todos.next_steps' => '次のステップ',
 			'todos.saving_tasks' => 'タスクを保存中',
 			'todos.pending_count' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('ja'))(count, other: '未完了 ${count} 件', ), 
@@ -5139,6 +5477,8 @@ extension on TranslationsJaJp {
 			'versions.export_templates_orphan_delete_desc' => '「{{folder}}」がディスクから削除されます。',
 			'versions.export_templates_orphan_deleted' => 'テンプレートフォルダを削除しました',
 			'versions.export_templates_choose' => 'エクスポートテンプレートを選択',
+			_ => null,
+		} ?? switch (path) {
 			'versions.export_templates_selected' => ({required num count}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('ja'))(count, other: '${count} 個のテンプレートを選択中', ), 
 			'versions.export_templates_selected_one' => '1 個のテンプレートを選択中',
 			'versions.export_templates_selected_other' => '{{count}} 個のテンプレートを選択中',
@@ -5193,6 +5533,8 @@ extension on TranslationsJaJp {
 			'versions.view_release_page' => 'リリースページを表示',
 			'versions.update_available_tag' => '{{tag}} が利用可能です',
 			'versions.templates_none_hint' => 'このバージョンでプロジェクトをエクスポートするには、エクスポートテンプレートをインストールしてください。',
+			'versions.label_colon' => '{{label}}:',
+			'versions.label_value' => '{{label}}: {{value}}',
 			_ => null,
 		};
 	}

@@ -29,12 +29,18 @@ class DisplaySettings extends ConsumerWidget {
     );
     if (!confirmed) return;
     final current = ref.read(settingsProvider).value ?? defaultSettings;
+    final notifier = ref.read(settingsProvider.notifier);
     try {
-      await ref.read(settingsProvider.notifier).save(copySettings(current, useOsDecorations: value));
+      await notifier.save(copySettings(current, useOsDecorations: value));
       await flushPendingSave();
       await Api.relaunch();
     } catch (e) {
-      ghToasts.reportError(e);
+      // the app did not restart, so put the toggle back
+      try {
+        final latest = ref.read(settingsProvider).value ?? current;
+        await notifier.save(copySettings(latest, useOsDecorations: current.useOsDecorations));
+      } catch (_) {}
+      ghToasts.pushToast(GhToastType.error, '${ghTr('settings:os_decorations_relaunch_failed')} $e');
     }
   }
 

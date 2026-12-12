@@ -384,11 +384,11 @@ class AppWindow {
     return _normalBounds ?? windowGeometry(_window);
   }
 
-  /// A close is the only other time the geometry is saved, so a kill, crash or logout lost it.
+  /// Geometry is also saved a moment after a move or resize, so a kill, crash or logout does not lose it.
   /// Not while the restored size is still being held, hidden, minimized, maximized or nudged:
   /// those are not the user's own sizes.
   void _saveSoon() {
-    if (!Platform.isLinux || _closing || _nudging || _restoredSize != null) {
+    if (_closing || _nudging || _restoredSize != null) {
       return;
     }
     if (!_window.isVisible || _window.isMaximized || _window.isMinimized) {

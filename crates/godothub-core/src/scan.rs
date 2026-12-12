@@ -75,20 +75,18 @@ fn register_version_candidate(
 
     let raw_version = probe_version(&exe_path);
 
+    // Without a version in the output or the file name this is not a Godot build we can tell apart.
     let base_tag = if raw_version.is_empty() {
         let fname = exe_path.file_name().and_then(|s| s.to_str()).unwrap_or("");
-        godot_versions::parse_godot_tag_from_filename(fname)
-            .or_else(|| {
-                exe_path
-                    .file_stem()
-                    .map(|s| s.to_string_lossy().to_string())
-            })
-            .unwrap_or_else(|| "unknown".into())
+        match godot_versions::parse_godot_tag_from_filename(fname) {
+            Some(tag) => tag,
+            None => return Ok(None),
+        }
     } else {
         normalize_tag(&raw_version)
     };
 
-    let is_mono = exe_str.to_lowercase().contains("mono");
+    let is_mono = is_mono_build(&exe_path);
     let tag = if is_mono && !base_tag.ends_with("-mono") {
         format!("{}-mono", base_tag)
     } else {
@@ -97,7 +95,7 @@ fn register_version_candidate(
 
     if existing
         .iter()
-        .any(|v| v.tag == tag && v.is_mono == is_mono)
+        .any(|v| v.tag == tag && v.is_mono == is_mono && Path::new(&v.executable_path).exists())
     {
         return Ok(None);
     }
@@ -245,7 +243,34 @@ pub fn scan_for_projects_blocking(
     })
 }
 
+/// Mono is read from the executable's own name or its folder, never from the whole path
+/// (`C:\\Users\\monolith\\...` is not a mono build).
+fn is_mono_build(exe: &Path) -> bool {
+    let has_mono = |name: Option<&std::ffi::OsStr>| name.is_some_and(|n| n.to_string_lossy().to_lowercase().contains("mono"));
+    if has_mono(exe.file_name()) {
+        return true;
+    }
+    if exe.parent().is_some_and(|parent| has_mono(parent.file_name())) {
+        return true;
+    }
+    exe.ancestors()
+        .find(|p| p.extension().is_some_and(|e| e == "app"))
+        .is_some_and(|bundle| has_mono(bundle.file_name()))
+}
+
+/// Installers, this app and its launcher also have "godot" in their name.
+fn is_installer_or_self(path: &Path) -> bool {
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_lowercase();
+    if ["setup", "install", "uninstall", "unins", "godothub", "golem", "update"].iter().any(|word| name.contains(word)) {
+        return true;
+    }
+    std::env::current_exe().is_ok_and(|own| own == path)
+}
+
 fn looks_like_executable(path: &Path) -> bool {
+    if is_installer_or_self(path) {
+        return false;
+    }
     let name = path
         .file_name()
         .and_then(|n| n.to_str())
@@ -299,13 +324,42 @@ fn extract_version_line(raw: &str) -> Option<&str> {
     })
 }
 
+const PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
 fn probe_version(exe: &Path) -> String {
     let mut cmd = std::process::Command::new(exe);
     crate::terminal::sanitize_child_env(&mut cmd);
-    cmd.arg("--version");
+    cmd.arg("--version")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
     #[cfg(target_os = "windows")]
     cmd.creation_flags(CREATE_NO_WINDOW);
-    match cmd.output() {
+    let Ok(mut child) = cmd.spawn() else {
+        return String::new();
+    };
+    // Whatever this file is, it must not hang the scan: kill it when it does not answer.
+    let deadline = std::time::Instant::now() + PROBE_TIMEOUT;
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if std::time::Instant::now() < deadline => std::thread::sleep(std::time::Duration::from_millis(25)),
+            _ => {
+                // A launcher shim can leave the real editor holding the pipes, so kill the whole tree and
+                // do not wait for the output.
+                #[cfg(target_os = "windows")]
+                {
+                    let mut kill = std::process::Command::new("taskkill");
+                    kill.args(["/PID", &child.id().to_string(), "/T", "/F"]).creation_flags(CREATE_NO_WINDOW);
+                    let _ = kill.output();
+                }
+                let _ = child.kill();
+                let _ = child.wait();
+                return String::new();
+            }
+        }
+    }
+    match child.wait_with_output() {
         Ok(o) => {
             let stdout = String::from_utf8_lossy(&o.stdout);
             let stderr = String::from_utf8_lossy(&o.stderr);
@@ -505,8 +559,7 @@ fn add_custom_build_blocking(
                 .map(|s| s.to_string_lossy().to_string())
         })
         .unwrap_or_else(|| "Custom build".to_string());
-    let is_mono = raw_version.to_lowercase().contains("mono")
-        || exe_str.to_lowercase().contains("mono");
+    let is_mono = raw_version.to_lowercase().contains("mono") || is_mono_build(&exe_path);
     let taken: Vec<String> = existing.iter().map(|v| v.tag.clone()).collect();
     let tag = unique_custom_tag(&display_name, is_mono, &taken);
 
@@ -531,6 +584,22 @@ fn add_custom_build_blocking(
 #[cfg(test)]
 mod custom_build_tests {
     use super::*;
+
+    #[test]
+    fn mono_comes_from_the_name_not_the_path() {
+        let plain: PathBuf = ["C:", "Users", "monolith", "godot", "Godot_v4.4-stable_win64.exe"].iter().collect();
+        let mono: PathBuf = ["C:", "g", "Godot_v4.4-stable_mono_win64.exe"].iter().collect();
+        assert!(!is_mono_build(&plain));
+        assert!(is_mono_build(&mono));
+        assert!(is_mono_build(Path::new("/opt/godot_mono/Godot")));
+    }
+
+    #[test]
+    fn installers_and_the_app_are_skipped() {
+        assert!(is_installer_or_self(Path::new("godot-setup.exe")));
+        assert!(is_installer_or_self(Path::new("GodotHub.exe")));
+        assert!(!is_installer_or_self(Path::new("Godot_v4.4-stable_win64.exe")));
+    }
 
     #[test]
     fn slugs_are_lowercase_and_dash_separated() {

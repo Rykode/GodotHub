@@ -35,6 +35,12 @@ fn update_in(path: &Path, mutate: impl FnOnce(&mut UiPrefs)) -> Result<UiPrefs, 
     if let Some(dir) = path.parent() {
         persist::ensure_dir(dir).map_err(|e| e.to_string())?;
     }
+    // Prefs are cheap to lose; set the bytes aside and start fresh instead of failing every save.
+    if persist::load_json::<UiPrefs>(path).status == persist::LoadStatus::Corrupt {
+        persist::quarantine_if_unparseable(path);
+        let _ = std::fs::remove_file(path);
+        let _ = std::fs::remove_file(persist::backup_path(path));
+    }
     persist::update_json(path, mutate).map_err(|e| e.to_string())
 }
 

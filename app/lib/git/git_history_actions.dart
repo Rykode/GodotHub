@@ -118,7 +118,7 @@ Future<void> gitResetTo(
       final result = await git.reset(commit.hash, mode);
       return result.snapshotId.isEmpty ? null : result.snapshotId;
     },
-    git.restoreSnapshot,
+    git.snapshotRestorer,
     gitTr('reset_done', args: args),
   );
 }

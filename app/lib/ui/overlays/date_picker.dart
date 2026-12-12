@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 
 import '../../design/design.dart';
+import '../../motion/motion.dart';
 import '../core/i18n.dart';
 import '../core/interaction.dart';
 import 'menu.dart';
@@ -19,8 +20,11 @@ DateTime? ghDateFromValue(String value) {
   if (value.isEmpty) {
     return null;
   }
-  final parts = value.split('-').map(int.parse).toList();
-  return DateTime(parts[0], parts[1], parts[2]);
+  final parts = value.split('-').map(int.tryParse).toList();
+  if (parts.length != 3 || parts.contains(null)) {
+    return null;
+  }
+  return DateTime(parts[0]!, parts[1]!, parts[2]!);
 }
 
 String ghIntlLocale(String language) {
@@ -65,9 +69,23 @@ String ghCapitalizeWords(String text) => text.replaceAllMapped(RegExp(r'(^|\s)(\
 
 String _languageOf(BuildContext context, String? locale) => locale ?? context.tr.$meta.locale.languageTag;
 
-List<DateTime> ghCalendarDays(DateTime viewDate) {
+/// The weekday ([DateTime.monday] to [DateTime.sunday]) a week starts on in [language].
+int ghFirstWeekday(String language) {
+  // intl has no Moroccan data and falls back to generic Arabic, which starts the week on Saturday.
+  if (language.toLowerCase() == 'ar-ma') {
+    return DateTime.monday;
+  }
+  try {
+    final index = DateFormat('', ghIntlLocale(language)).dateSymbols.FIRSTDAYOFWEEK;
+    return index % 7 + 1;
+  } on Object {
+    return DateTime.sunday;
+  }
+}
+
+List<DateTime> ghCalendarDays(DateTime viewDate, {int firstWeekday = DateTime.sunday}) {
   final first = DateTime(viewDate.year, viewDate.month, 1);
-  final offset = first.weekday % 7;
+  final offset = (first.weekday - firstWeekday + 7) % 7;
   return List.generate(42, (index) => DateTime(viewDate.year, viewDate.month, 1 - offset + index));
 }
 
@@ -121,6 +139,8 @@ class _GhDatePickerState extends State<GhDatePicker> {
   final _portal = OverlayPortalController();
   final _group = Object();
   final _surfaceKey = GlobalKey();
+  final _scope = FocusScopeNode(debugLabel: 'GhDatePicker');
+  FocusNode? _returnFocus;
   GhPopupHandle? _handle;
   bool _open = false;
   late DateTime _viewDate = ghDateFromValue(widget.value) ?? _now();
@@ -140,6 +160,7 @@ class _GhDatePickerState extends State<GhDatePicker> {
     if (_open) {
       _close();
     } else {
+      _returnFocus = GhInputModality.keyboard.value ? FocusManager.instance.primaryFocus : null;
       setState(() {
         _viewDate = ghDateFromValue(widget.value) ?? _now();
         _open = true;
@@ -160,6 +181,11 @@ class _GhDatePickerState extends State<GhDatePicker> {
     if (!_open) {
       return;
     }
+    final target = _returnFocus;
+    _returnFocus = null;
+    if (target != null && target.context != null && _scope.hasFocus) {
+      target.requestFocus();
+    }
     if (_portal.isShowing) {
       _portal.hide();
     }
@@ -170,6 +196,7 @@ class _GhDatePickerState extends State<GhDatePicker> {
   void dispose() {
     _handle?.release();
     _handle = null;
+    _scope.dispose();
     super.dispose();
   }
 
@@ -205,7 +232,10 @@ class _GhDatePickerState extends State<GhDatePicker> {
             groupId: _group,
             consumeOutsideTaps: true,
             onTapOutside: (_) => _close(),
-            child: GhDatePickerPanel(
+            child: FocusScope(
+              node: _scope,
+              autofocus: true,
+              child: GhDatePickerPanel(
               viewDate: _viewDate,
               value: value,
               todayValue: todayValue,
@@ -220,6 +250,7 @@ class _GhDatePickerState extends State<GhDatePicker> {
               onClear: _clear,
               onPreviousMonth: () => _changeMonth(-1),
               onNextMonth: () => _changeMonth(1),
+              ),
             ),
           ),
         );
@@ -276,7 +307,7 @@ class _GhDatePickerState extends State<GhDatePicker> {
           padding: EdgeInsets.all(theme.space(1)),
           child: AnimatedDefaultTextStyle(
             style: style,
-            duration: GhDurations.color,
+            duration: GhMotion.of(context).css(GhDurations.color),
             curve: GhCurves.outExpo,
             child: ExcludeSemantics(
               child: widget.displayValue ?? Text(_formatValue(value), maxLines: 1, softWrap: false, textAlign: TextAlign.end),
@@ -351,8 +382,11 @@ class GhDatePickerPanel extends StatelessWidget {
     final tr = context.tr;
     final language = _languageOf(context, locale);
     final months = monthNames ?? ghMonthNames(language);
-    final weekdays = weekdayNames ?? ghWeekdayNames(language);
-    final days = ghCalendarDays(viewDate);
+    final firstWeekday = ghFirstWeekday(language);
+    final sundayFirst = weekdayNames ?? ghWeekdayNames(language);
+    final shift = firstWeekday % 7;
+    final weekdays = [...sundayFirst.skip(shift), ...sundayFirst.take(shift)];
+    final days = ghCalendarDays(viewDate, firstWeekday: firstWeekday);
     final gap = theme.space(0.5);
     final rows = <Widget>[];
     for (var week = 0; week < 6; week++) {
@@ -375,6 +409,7 @@ class GhDatePickerPanel extends StatelessWidget {
                 day: date.day,
                 selected: value == dateValue,
                 currentMonth: date.month == viewDate.month,
+                autofocus: value.isEmpty ? dateValue == todayValue : value == dateValue,
                 past: markPastDates && dateValue.compareTo(todayValue) < 0,
                 onPressed: () => onSelect(date),
               ),
@@ -502,12 +537,14 @@ class _DayButton extends StatelessWidget {
     required this.currentMonth,
     required this.past,
     required this.onPressed,
+    this.autofocus = false,
   });
 
   final int day;
   final bool selected;
   final bool currentMonth;
   final bool past;
+  final bool autofocus;
   final VoidCallback onPressed;
 
   @override
@@ -516,6 +553,7 @@ class _DayButton extends StatelessWidget {
     final radius = BorderRadius.circular(theme.radiusBtn);
     return GhPressable(
       onPressed: onPressed,
+      autofocus: autofocus,
       borderRadius: radius,
       selected: selected,
       builder: (context, states) {
@@ -530,7 +568,7 @@ class _DayButton extends StatelessWidget {
           foreground = theme.ink;
         } else {
           background = hovered ? theme.raised : theme.raised.withValues(alpha: 0);
-          foreground = hovered ? theme.muted : theme.muted.withValues(alpha: currentMonth ? 0.4 : 0.35);
+          foreground = hovered ? theme.muted : theme.mutedText(currentMonth ? 0.4 : 0.35);
         }
         return GhLiftBox(
           alignment: Alignment.center,

@@ -1069,6 +1069,11 @@ fn read_side(project: &str, file: &str, rev: &str) -> Result<Option<String>, Str
         };
     }
     // `./` makes the path relative to the project folder, like the disk read and `git diff -- <file>`.
+    // git object names use `/` only; a Windows path would read as a missing file.
+    let file = file.replace('\\', "/");
+    if rev.starts_with('-') {
+        return Err("That is not a valid revision.".into());
+    }
     let spec = if rev == REV_INDEX {
         format!(":0:./{file}")
     } else {

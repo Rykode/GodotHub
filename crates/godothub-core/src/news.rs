@@ -5,12 +5,12 @@ use crate::AppHandle;
 
 const FEED_URL: &str = "https://godotengine.org/rss.xml";
 
-fn cache_file(app: &AppHandle) -> PathBuf {
-    let base = app.path().app_data_dir().expect("no app data dir");
+fn cache_file(app: &AppHandle) -> Option<PathBuf> {
+    let base = app.path().app_data_dir().ok()?;
     if !base.exists() {
         let _ = fs::create_dir_all(&base);
     }
-    base.join("news-cache.json")
+    Some(base.join("news-cache.json"))
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -20,7 +20,7 @@ struct NewsCache {
 }
 
 fn read_cache(app: &AppHandle) -> Option<Vec<NewsItem>> {
-    let raw = fs::read_to_string(cache_file(app)).ok()?;
+    let raw = fs::read_to_string(cache_file(app)?).ok()?;
     let cache: NewsCache = serde_json::from_str(&raw).ok()?;
     Some(cache.items)
 }
@@ -30,8 +30,8 @@ fn write_cache(app: &AppHandle, items: &[NewsItem]) {
         fetched_at: chrono::Utc::now().timestamp(),
         items: items.to_vec(),
     };
-    if let Ok(json) = serde_json::to_string_pretty(&cache) {
-        let _ = fs::write(cache_file(app), json);
+    if let (Ok(json), Some(file)) = (serde_json::to_string_pretty(&cache), cache_file(app)) {
+        let _ = crate::persist::write_bytes(&file, json.as_bytes());
     }
 }
 
@@ -46,13 +46,14 @@ fn strip_html(input: &str) -> String {
             _ => {}
         }
     }
+    // `&amp;` goes last: decoding it first would turn `&amp;lt;` into `<` instead of `&lt;`.
     let decoded = out
-        .replace("&amp;", "&")
         .replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&quot;", "\"")
         .replace("&#39;", "'")
-        .replace("&nbsp;", " ");
+        .replace("&nbsp;", " ")
+        .replace("&amp;", "&");
     decoded.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
@@ -142,13 +143,15 @@ async fn fetch_live() -> Result<Vec<NewsItem>, String> {
     }
     let bytes = resp.bytes().await.map_err(|e| e.to_string())?;
     let feed = feed_rs::parser::parse(&bytes[..]).map_err(|e| e.to_string())?;
-    let images = extract_item_images(&bytes)?;
+    // Images are decoration: a feed that parses but yields no images still lists its items.
+    let images = extract_item_images(&bytes).unwrap_or_default();
 
     let items = feed
         .entries
         .into_iter()
-        .zip(images)
-        .filter_map(|(entry, image)| {
+        .enumerate()
+        .filter_map(|(index, entry)| {
+            let image = images.get(index).cloned().flatten();
             let title = entry.title.map(|t| t.content)?;
             let link = entry.links.first().map(|l| l.href.clone())?;
             let published = entry.published.or(entry.updated).map(|dt| dt.to_rfc3339());
@@ -174,4 +177,14 @@ async fn fetch_live() -> Result<Vec<NewsItem>, String> {
         .collect();
 
     Ok(items)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::strip_html;
+
+    #[test]
+    fn entities_are_decoded_once() {
+        assert_eq!(strip_html("<p>a &amp;lt; b &amp; c</p>"), "a &lt; b & c");
+    }
 }

@@ -75,6 +75,7 @@ class AdvancedSettings extends ConsumerWidget {
       await Api.relaunch();
     } catch (_) {
       ref.invalidate(settingsProvider);
+      ghToasts.pushToast(GhToastType.error, _ts('app_data_deleted_restart_failed'), ttlMs: 12000);
     }
   }
 

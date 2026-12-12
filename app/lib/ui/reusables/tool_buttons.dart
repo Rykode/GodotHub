@@ -286,15 +286,16 @@ class _GhScanButtonState extends State<GhScanButton> {
         liveRegion: true,
         child: GhPressable(
           onPressed: idle && !widget.disabled ? _handleScan : null,
-          disabledOpacity: null,
+          disabledOpacity: widget.disabled && idle ? 0.4 : null,
+          disabledCursor: widget.disabled && idle ? SystemMouseCursors.forbidden : SystemMouseCursors.basic,
           semanticLabel: label,
           borderRadius: BorderRadius.circular(theme.radiusItem),
           builder: (context, states) {
             final hover = states.active;
             final (background, foreground) = switch (_phase) {
               GhScanPhase.idle => (hover ? theme.raised : theme.overlay, hover ? theme.ink : theme.muted),
-              GhScanPhase.done => (theme.mint, theme.overlay),
-              GhScanPhase.error => (theme.danger, theme.overlay),
+              GhScanPhase.done => (theme.mint, ghOnColor(theme.mint)),
+              GhScanPhase.error => (theme.danger, ghOnColor(theme.danger)),
               GhScanPhase.scanning => (theme.accent, theme.onAccent),
             };
             return GhAnimatedBox(

@@ -283,7 +283,7 @@ fn detect_for(_exe: &Path) -> InstallKind {
     InstallKind::Unknown
 }
 
-pub const TRANSLOCATED_MESSAGE: &str = "macOS is running GodotHub from a temporary read-only copy because it was opened from Downloads. Move GodotHub to Applications, open it from there, then update again.";
+pub const TRANSLOCATED_MESSAGE: &str = "macOS is running GOLEM from a temporary read-only copy because it was opened from Downloads. Move GOLEM to Applications, open it from there, then update again.";
 
 pub fn is_translocated(path: &Path) -> bool {
     path.components().any(|c| c.as_os_str() == "AppTranslocation")
@@ -321,6 +321,13 @@ fn names_version(file: &str, version: &str) -> bool {
     }
     file.match_indices(version).any(|(at, _)| {
         let before = file[..at].chars().next_back();
+        // "1.6.4-beta.1" is not "1.6.4".
+        let tail = file[at + version.len()..].to_ascii_lowercase();
+        if let Some(suffix) = tail.strip_prefix('-') {
+            if ["alpha", "beta", "rc", "dev", "pre", "nightly", "canary"].iter().any(|word| suffix.starts_with(word)) {
+                return false;
+            }
+        }
         let mut rest = file[at + version.len()..].chars();
         let ends = match rest.next() {
             None | Some('-' | '_') => true,
@@ -550,9 +557,13 @@ pub fn extract_from_zip(bytes: &[u8], wanted: impl Fn(&str) -> bool) -> Result<(
 }
 
 fn is_stale_updater_dir(name: &str, pid: u32) -> bool {
+    updater_dir_owner(name).is_some_and(|owner| owner != pid)
+}
+
+fn updater_dir_owner(name: &str) -> Option<u32> {
     name.strip_prefix("godothub-")
         .and_then(|rest| rest.rsplit_once("-updater-"))
-        .is_some_and(|(_, owner)| owner.parse::<u32>().is_ok_and(|owner| owner != pid))
+        .and_then(|(_, owner)| owner.parse::<u32>().ok())
 }
 
 fn updates_root() -> PathBuf {
@@ -567,7 +578,10 @@ pub fn remove_stale_temp_dirs() {
         };
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().to_string();
-            if is_stale_updater_dir(&name, pid) && entry.file_type().is_ok_and(|t| t.is_dir()) {
+            // Another running copy of the app may still be using its folder.
+            let owner_gone = updater_dir_owner(&name)
+                .is_some_and(|owner| crate::process::process_liveness(owner) == crate::process::ProcessLiveness::Exited);
+            if is_stale_updater_dir(&name, pid) && owner_gone && entry.file_type().is_ok_and(|t| t.is_dir()) {
                 let _ = std::fs::remove_dir_all(entry.path());
             }
         }
@@ -611,7 +625,7 @@ pub fn format_size(bytes: u64) -> String {
 
 pub fn prepare(update: &UpdateInfo, bytes: Vec<u8>, log: Log) -> Result<PreparedUpdate, String> {
     if installs_on_restart(update) {
-        log(format!("The {} installer will run when GodotHub restarts", update.installer.map_or("update", Installer::name)));
+        log(format!("The {} installer will run when GOLEM restarts", update.installer.map_or("update", Installer::name)));
         return Ok(PreparedUpdate::Installer(Box::new(update.clone()), bytes));
     }
     install(update, &bytes, log)?;
@@ -628,7 +642,7 @@ pub fn finish(prepared: PreparedUpdate, log: Log) -> Result<bool, String> {
 pub fn install(update: &UpdateInfo, bytes: &[u8], log: Log) -> Result<(), String> {
     if update.installer == Some(Installer::InApp) {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let (layout, _) = godothub_launcher::Layout::of_app_exe(&exe).ok_or("GodotHub is not installed in versioned folders")?;
+        let (layout, _) = godothub_launcher::Layout::of_app_exe(&exe).ok_or("GOLEM is not installed in versioned folders")?;
         let name = exe.file_name().and_then(|n| n.to_str()).ok_or("The app has no file name")?;
         return install_in_app(&layout, name, update, bytes, log);
     }
@@ -675,7 +689,7 @@ pub fn install_in_app(layout: &godothub_launcher::Layout, exe_name: &str, update
     log(format!("Output folder: {}", folder.display()));
     layout.stage(&update.version, exe_name, |dir| unpack_zip(bytes, dir, log))?;
     layout.activate(&update.version).map_err(|e| e.to_string())?;
-    log(format!("GodotHub {} starts on the next launch", update.version));
+    log(format!("GOLEM {} starts on the next launch", update.version));
     Ok(())
 }
 
@@ -813,7 +827,7 @@ mod platform {
 
     pub fn install(update: &UpdateInfo, bytes: &[u8]) -> Result<(), String> {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let target = app_bundle_of(&exe).ok_or("GodotHub is not running from an .app bundle")?;
+        let target = app_bundle_of(&exe).ok_or("GOLEM is not running from an .app bundle")?;
         if is_translocated(&target) {
             return Err(TRANSLOCATED_MESSAGE.into());
         }
@@ -825,23 +839,15 @@ mod platform {
             .into_iter()
             .flatten()
             .find(|dir| dir.metadata().is_ok_and(|m| m.dev() == app_dev))
-            .ok_or("No temporary folder on the same volume as GodotHub")?;
+            .ok_or("No temporary folder on the same volume as GOLEM")?;
         let work = root.join(format!("godothub-update-{}-{}", update.version, std::process::id()));
         let staged = work.join("staged");
         let backup = work.join("backup");
         std::fs::create_dir_all(&staged).map_err(|e| e.to_string())?;
-        let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(std::io::Cursor::new(bytes)));
-        for entry in archive.entries().map_err(|e| e.to_string())? {
-            let mut entry = entry.map_err(|e| e.to_string())?;
-            let inner: PathBuf = entry.path().map_err(|e| e.to_string())?.iter().skip(1).collect();
-            if inner.as_os_str().is_empty() {
-                continue;
-            }
-            let path = staged.join(&inner);
-            if let Some(parent) = path.parent() {
-                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-            }
-            entry.unpack(&path).map_err(|e| e.to_string())?;
+        let unpacked = unpack_app_archive(bytes, &staged);
+        if let Err(error) = unpacked {
+            let _ = std::fs::remove_dir_all(&work);
+            return Err(error);
         }
         let result = match swap_bundle(&target, &staged) {
             Ok(()) => Ok(()),
@@ -854,11 +860,58 @@ mod platform {
                 }
             }),
         };
+        let _ = std::fs::remove_dir_all(&work);
         if result.is_ok() {
-            let _ = std::fs::remove_dir_all(&work);
             let _ = std::process::Command::new("touch").arg(&target).status();
         }
         result
+    }
+
+    /// True when a symlink placed at `inner` pointing to `link` stays inside the staging folder.
+    fn link_stays_inside(inner: &Path, link: &Path) -> bool {
+        let mut depth = inner.components().count() as i64 - 1;
+        for part in link.components() {
+            match part {
+                std::path::Component::ParentDir => depth -= 1,
+                std::path::Component::Normal(_) => depth += 1,
+                std::path::Component::CurDir => {}
+                _ => return false,
+            }
+            if depth < 0 {
+                return false;
+            }
+        }
+        true
+    }
+
+    fn unpack_app_archive(bytes: &[u8], staged: &Path) -> Result<(), String> {
+        let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(std::io::Cursor::new(bytes)));
+        for entry in archive.entries().map_err(|e| e.to_string())? {
+            let mut entry = entry.map_err(|e| e.to_string())?;
+            let inner: PathBuf = entry.path().map_err(|e| e.to_string())?.iter().skip(1).collect();
+            if inner.as_os_str().is_empty() {
+                continue;
+            }
+            if !inner.components().all(|c| matches!(c, std::path::Component::Normal(_))) {
+                return Err("The update archive contains an unsafe path".into());
+            }
+            let kind = entry.header().entry_type();
+            if kind.is_hard_link() {
+                return Err("The update archive contains a hard link".into());
+            }
+            if kind.is_symlink() {
+                let link = entry.link_name().map_err(|e| e.to_string())?.ok_or("The update archive has a broken link")?;
+                if !link_stays_inside(&inner, &link) {
+                    return Err("The update archive contains a link that points outside the app".into());
+                }
+            }
+            let path = staged.join(&inner);
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            entry.unpack(&path).map_err(|e| e.to_string())?;
+        }
+        Ok(())
     }
 }
 
@@ -889,7 +942,7 @@ mod platform {
     }
 
     fn install_appimage(bytes: &[u8]) -> Result<(), String> {
-        let target = PathBuf::from(std::env::var_os("APPIMAGE").ok_or("GodotHub is not running as an AppImage")?);
+        let target = PathBuf::from(std::env::var_os("APPIMAGE").ok_or("GOLEM is not running as an AppImage")?);
         let image = appimage_bytes(bytes)?;
         let target_dev = target.metadata().map_err(|e| e.to_string())?.dev();
         let permissions = target.metadata().map_err(|e| e.to_string())?.permissions();
@@ -923,6 +976,14 @@ mod platform {
         Err("No temporary folder on the same filesystem as the AppImage".into())
     }
 
+    struct Cleanup(PathBuf);
+
+    impl Drop for Cleanup {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
     fn password_graphically() -> Option<String> {
         let ask = |cmd: &str, args: &[&str]| {
             std::process::Command::new(cmd)
@@ -938,16 +999,20 @@ mod platform {
 
     fn install_package(bytes: &[u8], command: &str, arg: &str, extension: &str) -> Result<(), String> {
         use std::io::Write;
+        use std::os::unix::fs::DirBuilderExt;
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         for location in temp_locations(&exe) {
-            let dir = location.join(format!("godothub_{extension}_update_{}", std::process::id()));
-            if std::fs::create_dir_all(&dir).is_err() {
+            // A fresh private folder: a predictable name could be pre-created by another user.
+            let dir = location.join(format!("godothub_{extension}_update_{}_{}", std::process::id(), uuid::Uuid::new_v4().simple()));
+            if std::fs::DirBuilder::new().mode(0o700).create(&dir).is_err() {
                 continue;
             }
             let package = dir.join(format!("package.{extension}"));
             if std::fs::write(&package, bytes).is_err() {
+                let _ = std::fs::remove_dir_all(&dir);
                 continue;
             }
+            let cleanup = Cleanup(dir.clone());
             if std::process::Command::new("pkexec").arg(command).arg(arg).arg(&package).status().is_ok_and(|s| s.success()) {
                 return Ok(());
             }
@@ -971,6 +1036,7 @@ mod platform {
                 }
             }
             let status = std::process::Command::new("sudo").arg(command).arg(arg).arg(&package).status().map_err(|e| e.to_string())?;
+            drop(cleanup);
             return if status.success() { Ok(()) } else { Err("Failed to install the update package".into()) };
         }
         Err("No temporary folder is available".into())
@@ -1308,6 +1374,13 @@ mod tests {
         let setup_only = manifest(&[&format!("{os}-{arch}")]);
         let update = update_from_manifest(&setup_only, "1.0.0", InstallKind::Installed(Installer::InApp)).unwrap().unwrap();
         assert_eq!(update.installer, Some(Installer::Nsis));
+    }
+
+    #[test]
+    fn prerelease_files_do_not_match_the_release_version() {
+        assert!(names_version("GodotHub_1.6.4_x64-setup.exe", "1.6.4"));
+        assert!(names_version("godothub-1.6.4-1.x86_64.rpm", "1.6.4"));
+        assert!(!names_version("GodotHub-1.6.4-beta.1_x64.dmg", "1.6.4"));
     }
 
     #[test]

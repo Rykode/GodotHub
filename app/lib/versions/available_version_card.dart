@@ -78,7 +78,7 @@ class AvailableVersionCard extends StatelessWidget {
           Padding(
             padding: EdgeInsets.only(top: theme.space(1)),
             child: Text(
-              '${paused ? _tv('paused_dot') : ''}${mb(dl.downloaded)} MB${dl.total > 0 ? ' / ${mb(dl.total)} MB' : ''}',
+              '${paused ? _tv('paused_dot') : ''}${mb(dl.downloaded)} ${_tv('mb')}${dl.total > 0 ? ' / ${mb(dl.total)} ${_tv('mb')}' : ''}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: theme

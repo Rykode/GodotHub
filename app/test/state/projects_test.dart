@@ -194,11 +194,7 @@ void main() {
 
       final moving = notifier.moveProjects(['a', 'b'], 'tools', ['b', 'c', 'a']);
       final data = container.read(projectsProvider).data;
-      expect({for (final p in data) p.id: (p.category, p.sortOrder)}, {
-        'a': ('tools', 2),
-        'b': ('tools', 0),
-        'c': (null, 1),
-      });
+      expect({for (final p in data) p.id: (p.category, p.sortOrder)}, {'a': ('tools', 2), 'b': ('tools', 0), 'c': (null, 1)});
       await moving;
       expect(calls, ['update:a:null:tools:null', 'update:b:null:tools:null', 'reorder:b,c,a']);
 
@@ -208,11 +204,7 @@ void main() {
       expect(container.read(projectsProvider).data[2].category, isNull);
       await expectLater(failing, throwsStateError);
       expect(calls, ['update:c:null::null']);
-      expect({for (final p in container.read(projectsProvider).data) p.id: p.category}, {
-        'a': null,
-        'b': null,
-        'c': null,
-      });
+      expect({for (final p in container.read(projectsProvider).data) p.id: p.category}, {'a': null, 'b': null, 'c': null});
     });
   });
 

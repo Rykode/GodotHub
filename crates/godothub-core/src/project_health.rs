@@ -167,8 +167,10 @@ pub(crate) fn strings(value: &str) -> Vec<String> {
         }
         if c == '"' {
             if let Some(from) = start.take() {
-                if let Ok(s) = serde_json::from_str::<String>(&value[from..=i]) {
-                    result.push(s);
+                // Godot escapes that JSON lacks still count as an entry, so a rewrite never drops them.
+                match serde_json::from_str::<String>(&value[from..=i]) {
+                    Ok(s) => result.push(s),
+                    Err(_) => result.push(value[from + 1..i].replace("\\\"", "\"").replace("\\\\", "\\")),
                 }
             } else {
                 start = Some(i);
@@ -1055,14 +1057,14 @@ fn write_backup(app: &AppHandle, project: &Project, path: &Path, next: &str) -> 
         )
         .map_err(|e| e.to_string())?;
     }
-    fs::write(path, next).map_err(|e| e.to_string())
+    crate::persist::write_bytes(path, next.as_bytes()).map_err(|e| e.to_string())
 }
 
 fn apply_fix(app: &AppHandle, id: &str, check_id: &str) -> Result<(), String> {
     static FIX_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guard = FIX_LOCK
         .lock()
-        .map_err(|_| "Another Doctor fix did not complete. Restart GodotHub and try again.")?;
+        .map_err(|_| "Another Doctor fix did not complete. Restart GOLEM and try again.")?;
     let report = diagnose(app, id)?;
     let action = report
         .checks
@@ -1136,7 +1138,7 @@ fn apply_fix(app: &AppHandle, id: &str, check_id: &str) -> Result<(), String> {
                 "\n"
             };
             let mut next = original.trim_end().to_string();
-            next.push_str(&format!("{newline}{newline}# Godot import cache and local GodotHub metadata{newline}/.godot/{newline}/.godothub/{newline}/.godothub.json{newline}"));
+            next.push_str(&format!("{newline}{newline}# Godot import cache and local GOLEM metadata{newline}/.godot/{newline}/.godothub/{newline}/.godothub.json{newline}"));
             write_backup(app, &project, &path, &next)?;
         }
         "untrack_metadata" => {
@@ -1233,6 +1235,12 @@ mod tests {
             );
             fs::remove_dir_all(real).unwrap();
         }
+    }
+
+    #[test]
+    fn strings_keeps_entries_with_escapes_json_rejects() {
+        let parsed = strings(r#"PackedStringArray("res://a/plugin.cfg", "res://b\'/plugin.cfg")"#);
+        assert_eq!(parsed.len(), 2);
     }
 
     #[test]

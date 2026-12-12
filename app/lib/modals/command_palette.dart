@@ -7,7 +7,6 @@ import '../design/design.dart';
 import '../logic/features.dart';
 import '../logic/last_opened.dart';
 import '../logic/project_sort.dart' show stableSorted;
-import '../logic/settings_copy.dart';
 import '../motion/presence.dart';
 import '../motion/tween.dart';
 import '../src/rust/api/types.dart';
@@ -16,6 +15,7 @@ import '../state/categories.dart';
 import '../state/godot_versions.dart';
 import '../state/keyboard_shortcuts.dart';
 import '../state/projects.dart';
+import '../settings/categories/appearance_settings.dart' show withPreset;
 import '../state/settings.dart';
 import '../state/shell_signals.dart';
 import '../state/workspaces.dart';
@@ -310,11 +310,17 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
   final ScrollController _scroll = GhSmoothScrollController();
   final Map<int, GlobalKey> _itemKeys = {};
   int _selectedIndex = 0;
+  String _lastQuery = '';
 
   @override
   void initState() {
     super.initState();
-    _query.addListener(() => setState(() => _selectedIndex = 0));
+    _query.addListener(() {
+      // caret moves also notify; only a text change resets the selection
+      if (_query.text == _lastQuery) return;
+      _lastQuery = _query.text;
+      setState(() => _selectedIndex = 0);
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _input.requestFocus();
     });
@@ -475,7 +481,11 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
           sublabel: common(preset.mode == GhThemeMode.light ? 'theme_light' : 'theme_dark'),
           icon: GhIcons.palette,
           section: common('theme_presets_section'),
-          action: () => ref.read(settingsProvider.notifier).save(copySettings(settings, themePreset: preset.id)).ignore(),
+          action: () {
+            final latest = ref.read(settingsProvider).value ?? settings;
+            final next = withPreset(latest, preset.id);
+            if (next != null) ref.read(settingsProvider.notifier).save(next).ignore();
+          },
         ),
       );
     }

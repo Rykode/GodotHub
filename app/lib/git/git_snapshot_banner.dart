@@ -170,8 +170,21 @@ void gitAnnounceUpgradeSnapshot(BuildContext context, String projectId, {VoidCal
   );
 }
 
-/// Asks what a rollback does, then runs it. Returns whether the project files were rolled back.
+bool _rollingBack = false;
+
+/// Asks what a rollback does, then runs it. Returns whether the project files were rolled back. A second call while one is
+/// asking or running does nothing.
 Future<bool> gitConfirmRollback(BuildContext context, {required String path, required SnapshotInfo info}) async {
+  if (_rollingBack) return false;
+  _rollingBack = true;
+  try {
+    return await _confirmRollback(context, path: path, info: info);
+  } finally {
+    _rollingBack = false;
+  }
+}
+
+Future<bool> _confirmRollback(BuildContext context, {required String path, required SnapshotInfo info}) async {
   final when = formatLocaleDateTime(DateTime.fromMillisecondsSinceEpoch(info.timestamp * 1000));
   final confirmed = await showGhConfirmDialog(
     context,
@@ -183,8 +196,12 @@ Future<bool> gitConfirmRollback(BuildContext context, {required String path, req
   try {
     final result = await GitApi.rollbackUpgrade(path, info.id);
     ghToasts.pushToast(GhToastType.success, gitTr('snapshot_rollback_done'));
-    // The backend words this itself, in English, only when the uncommitted work it saved could not be put back.
-    if (result.note.isNotEmpty) ghToasts.pushToast(GhToastType.info, result.note, ttlMs: GhToastStore.errorTtlMs);
+    // The backend only says that there is something to tell; the wording is here, in the app's language.
+    if (result.note.isNotEmpty) {
+      final keptDirty = info.dirtySnapshotId.isNotEmpty && !result.dirtyRestored;
+      final note = keptDirty ? gitTr('snapshot_rollback_dirty_kept', args: {'id': info.dirtySnapshotId}) : gitTr('snapshot_rollback_moved');
+      ghToasts.pushToast(GhToastType.info, note, ttlMs: GhToastStore.errorTtlMs);
+    }
     return true;
   } catch (e) {
     ghToasts.reportError(e);
@@ -210,8 +227,17 @@ class _GitUpgradeSnapshotsSectionState extends State<GitUpgradeSnapshotsSection>
       ? Future.sync(() => GitApi.upgradeSnapshots(widget.path)).catchError((Object _) => <SnapshotInfo>[])
       : Future.value(const <SnapshotInfo>[]);
 
+  bool _rolling = false;
+
   Future<void> _rollBack(SnapshotInfo info) async {
-    final done = await gitConfirmRollback(context, path: widget.path, info: info);
+    if (_rolling) return;
+    setState(() => _rolling = true);
+    final bool done;
+    try {
+      done = await gitConfirmRollback(context, path: widget.path, info: info);
+    } finally {
+      if (mounted) setState(() => _rolling = false);
+    }
     if (done && mounted) widget.onRolledBack();
   }
 
@@ -255,7 +281,7 @@ class _GitUpgradeSnapshotsSectionState extends State<GitUpgradeSnapshotsSection>
           ),
           GhButton(
             key: ValueKey('git-upgrade-rollback-${info.id}'),
-            onPressed: () => _rollBack(info),
+            onPressed: _rolling ? null : () => _rollBack(info),
             label: gitTr('snapshot_roll_back'),
             variant: GhButtonVariant.outline,
             size: GhTextSize.x3s,

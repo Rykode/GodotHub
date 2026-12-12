@@ -9,6 +9,7 @@ import '../api/projects.dart';
 import '../design/design.dart';
 import '../git/git_snapshot_banner.dart';
 import '../logic/card_view_settings.dart';
+import '../logic/friendly_error.dart';
 import '../logic/git_features.dart';
 import '../logic/locale.dart';
 import '../logic/project_drag.dart';
@@ -32,9 +33,10 @@ import '../state/projects.dart';
 import '../state/scroll_compensation.dart';
 import '../state/settings.dart';
 import '../state/shell_signals.dart';
+import '../state/workspaces.dart';
+import '../ui/reusables/state_panel.dart';
 import '../ui/controls/toggle.dart';
 import '../ui/core/i18n.dart';
-import '../ui/core/button.dart';
 import '../ui/core/interaction.dart';
 import '../ui/core/tooltip.dart';
 import '../ui/feedback/confirm_dialog.dart';
@@ -130,7 +132,10 @@ class ProjectsViewState extends ConsumerState<ProjectsView> {
   int _menuIndex = 0;
   bool _menuDismissed = false;
   Set<String> _selected = {};
-  int? _lastClicked;
+  String? _anchorId;
+  Set<String> _visibleIds = {};
+  bool _confirming = false;
+  bool _prunePending = false;
   int _lastSelectionCount = 0;
   late ProjectViewMode _viewMode;
   late ProjectSortOption _sortBy;
@@ -197,13 +202,34 @@ class ProjectsViewState extends ConsumerState<ProjectsView> {
     super.dispose();
   }
 
+  bool _typingInField() {
+    final focus = FocusManager.instance.primaryFocus?.context;
+    return focus != null && (focus.widget is EditableText || focus.findAncestorWidgetOfExactType<EditableText>() != null);
+  }
+
   bool _onKey(KeyEvent event) {
+    final keyboard = HardwareKeyboard.instance;
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.keyA &&
+        (keyboard.isControlPressed || keyboard.isMetaPressed) &&
+        widget.active &&
+        mounted &&
+        _visibleIds.isNotEmpty &&
+        !_confirming &&
+        !GhPopupRegistry.isMenuOpen &&
+        (ModalRoute.of(context)?.isCurrent ?? true) &&
+        !_typingInField()) {
+      setState(() => _selected = {..._visibleIds});
+      return true;
+    }
     if (event is KeyDownEvent &&
         event.logicalKey == LogicalKeyboardKey.escape &&
         _selected.isNotEmpty &&
         mounted &&
-        // A dropdown or menu is open: this Escape closes it and must not also clear the selection.
-        !GhPopupRegistry.isMenuOpen) {
+        // A dropdown, menu or confirm dialog is open: this Escape closes it and must not also clear the selection.
+        !GhPopupRegistry.isMenuOpen &&
+        !_confirming &&
+        (ModalRoute.of(context)?.isCurrent ?? true)) {
       _clearSelection();
     }
     return false;
@@ -247,34 +273,37 @@ class ProjectsViewState extends ConsumerState<ProjectsView> {
     if (!mounted) return;
     setState(() {
       _selected = {};
-      _lastClicked = null;
+      _anchorId = null;
     });
   }
 
   void _toggleSelect(String id, SelectModifiers modifiers, List<Project> visualOrder) {
-    final clicked = visualOrder.indexWhere((p) => p.id == id);
     setState(() {
-      final next = {..._selected};
-      final last = _lastClicked;
-      if (modifiers.shift && last != null) {
-        final start = last < clicked ? last : clicked;
-        final end = last < clicked ? clicked : last;
-        for (final p in visualOrder.sublist(start, end + 1)) {
-          next.add(p.id);
-        }
-      } else if (!next.remove(id)) {
-        next.add(id);
-      }
-      _selected = next;
-      _lastClicked = clicked;
+      final result = toggleSelection(_selected, [for (final p in visualOrder) p.id], id, anchor: _anchorId, shift: modifiers.shift);
+      _selected = result.selected;
+      _anchorId = result.anchor;
     });
   }
+
+  /// Selected ids that are still shown: a filter, workspace switch or refresh can hide selected projects.
+  List<String> _actionIds() => [
+    for (final id in _selected)
+      if (_visibleIds.contains(id)) id,
+  ];
+
+  void _clearFilters() {
+    _search.clear();
+    _setTagFilter(null);
+    _setCategoryFilter(null);
+  }
+
+  void _failed(Object e) => ghToasts.pushToast(GhToastType.error, friendlyError(e));
 
   ProjectsNotifier get _projects => ref.read(projectsProvider.notifier);
 
   void _batchLaunch() {
     final console = ref.read(settingsProvider).value?.launchWithConsole ?? false;
-    for (final id in _selected) {
+    for (final id in _actionIds()) {
       AppSignals.emit(openProjectSignal, {'id': id, 'console': console});
     }
     _clearSelection();
@@ -282,10 +311,10 @@ class ProjectsViewState extends ConsumerState<ProjectsView> {
 
   void _batchPin() {
     final projects = ref.read(projectsProvider).data;
-    final ids = [..._selected];
+    final ids = _actionIds();
     final allPinned = ids.every((id) => projects.where((p) => p.id == id).firstOrNull?.pinned ?? false);
     for (final id in ids) {
-      _projects.setPinned(id, !allPinned).ignore();
+      _projects.setPinned(id, !allPinned).catchError(_failed);
     }
     _clearSelection();
   }
@@ -314,7 +343,12 @@ class ProjectsViewState extends ConsumerState<ProjectsView> {
   Future<void> _reimport(List<Project> removed) async {
     await Future.wait([
       for (final p in removed)
-        ProjectsApi.import(p.path, p.godotVersion, p.category).then<void>((_) {}, onError: (Object e) => ghToasts.reportError(e)),
+        ProjectsApi.import(p.path, p.godotVersion, p.category)
+            .then<void>((restored) async {
+              final extra = projectRestoreUpdate(p);
+              if (extra != null) await ProjectsApi.update(restored.id, extra);
+            })
+            .catchError(_failed),
     ]);
     await _projects.refresh();
   }
@@ -336,36 +370,44 @@ class ProjectsViewState extends ConsumerState<ProjectsView> {
 
   Future<void> _confirmBatch({required bool delete}) async {
     final tr = context.tr.common;
-    final count = _selected.length;
-    final ok = await confirmRemoval(
-      context,
-      delete ? RemovalConfirm.projectBulkDelete : RemovalConfirm.projectBulkRemove,
-      title: ghTr(delete ? 'bulk_delete_title' : 'bulk_remove_title', count: count),
-      description: ghTr(delete ? 'bulk_delete_desc' : 'bulk_remove_desc', count: count),
-      confirmLabel: delete ? tr.project_delete_confirm : tr.bulk_remove,
-      variant: delete ? GhConfirmVariant.danger : GhConfirmVariant.normal,
-    );
+    final count = _actionIds().length;
+    if (count == 0 || _confirming) return;
+    _confirming = true;
+    final bool ok;
+    try {
+      ok = await confirmRemoval(
+        context,
+        delete ? RemovalConfirm.projectBulkDelete : RemovalConfirm.projectBulkRemove,
+        title: ghTr(delete ? 'bulk_delete_title' : 'bulk_remove_title', count: count),
+        description: ghTr(delete ? 'bulk_delete_desc' : 'bulk_remove_desc', count: count),
+        confirmLabel: delete ? tr.project_delete_confirm : tr.bulk_remove,
+        variant: delete ? GhConfirmVariant.danger : GhConfirmVariant.normal,
+      );
+    } finally {
+      _confirming = false;
+    }
     if (!ok || !mounted) return;
     final undo = context.tr.common.undo;
     final projects = ref.read(projectsProvider).data;
-    if (delete) {
-      for (final id in [..._selected]) {
-        await _projects.remove(id, true);
-      }
-      _clearSelection();
-      return;
-    }
-    final targets = [for (final id in _selected) ?projects.where((p) => p.id == id).firstOrNull];
+    final targets = [for (final id in _actionIds()) ?projects.where((p) => p.id == id).firstOrNull];
+    final removed = <Project>[];
+    Object? failure;
     for (final p in targets) {
-      await _projects.remove(p.id, false);
+      try {
+        await _projects.remove(p.id, delete);
+        removed.add(p);
+      } catch (e) {
+        failure = e;
+      }
     }
     _clearSelection();
-    if (targets.isNotEmpty) {
+    if (failure != null) _failed(failure);
+    if (!delete && removed.isNotEmpty) {
       ghToasts.pushToast(
         GhToastType.info,
-        ghTr('removed_from_library', count: targets.length),
+        ghTr('removed_from_library', count: removed.length),
         ttlMs: 6000,
-        action: GhToastAction(label: undo, onClick: () => _reimport(targets)),
+        action: GhToastAction(label: undo, onClick: () => _reimport(removed)),
       );
     }
   }
@@ -544,7 +586,7 @@ class ProjectsViewState extends ConsumerState<ProjectsView> {
 
   Future<void> _openBulkTags() {
     final projects = ref.read(projectsProvider).data;
-    final selected = [for (final id in _selected) ?projects.where((p) => p.id == id).firstOrNull];
+    final selected = [for (final id in _actionIds()) ?projects.where((p) => p.id == id).firstOrNull];
     return showGhModal<void>(
       context,
       (modalContext) =>
@@ -558,6 +600,7 @@ class ProjectsViewState extends ConsumerState<ProjectsView> {
     final tr = context.tr;
     final settings = ref.watch(settingsProvider).value ?? defaultSettings;
     final projectsState = ref.watch(projectsProvider);
+    ref.listen(activeWorkspaceIdProvider, (_, _) => _clearSelection());
     final projects = projectsState.data;
     final categories = ref.watch(categoriesProvider).data;
     final installed = ref.watch(godotVersionsProvider.select((state) => state.installed));
@@ -654,6 +697,16 @@ class ProjectsViewState extends ConsumerState<ProjectsView> {
     final hasActiveFilters = _search.text.trim().isNotEmpty || _tagFilter != null || _categoryFilter != null;
     final dragEnabled = !hasActiveFilters;
     final visualOrder = _visualOrder(filtered, groupingEnabled, visibleCategories, surfaceCategories);
+    _visibleIds = {for (final p in filtered) p.id};
+    if (!_prunePending && _selected.any((id) => !_visibleIds.contains(id))) {
+      _prunePending = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _prunePending = false;
+        if (!mounted) return;
+        final kept = _selected.intersection(_visibleIds);
+        if (kept.length != _selected.length) setState(() => _selected = kept);
+      });
+    }
 
     final pinnedSignature = [
       for (final p in projects)
@@ -670,21 +723,23 @@ class ProjectsViewState extends ConsumerState<ProjectsView> {
     final menu = _slashMenu(parsed, projects, categories);
 
     ProjectCallbacks callbacksFor(Project p) => ProjectCallbacks(
-      onTogglePin: () => _projects.setPinned(p.id, !p.pinned).ignore(),
+      onTogglePin: () => _projects.setPinned(p.id, !p.pinned).catchError(_failed),
       onVersionChange: (tag) => _changeVersion(p, tag).ignore(),
-      onRemove: () => _removeWithUndo(p, false).ignore(),
-      onDelete: () => _projects.remove(p.id, true).ignore(),
+      onRemove: () => _removeWithUndo(p, false).catchError(_failed),
+      onDelete: () => _projects.remove(p.id, true).catchError(_failed),
       onRelocate: () => relocateProject(p, _projects.refresh).ignore(),
       onCategoryChange: _viewMode == ProjectViewMode.list
           ? (settings.categoriesEnabled && _sortBy != ProjectSortOption.categories
-                ? (cat) => _projects.setCategory(p.id, cat).ignore()
+                ? (cat) => _projects.setCategory(p.id, cat).catchError(_failed)
                 : null)
-          : (cat) => _projects.setCategory(p.id, cat).ignore(),
+          : (cat) => _projects.setCategory(p.id, cat).catchError(_failed),
       onDuplicate: () => openDuplicateProject(context, p, () => _projects.refresh().ignore()),
       onTagsSaved: (updated) => _projects.updateTags(updated.id, updated.tags).ignore(),
       onTagClick: (tag) => _setTagFilter(_tagFilter == tag ? null : tag),
-      onLaunchArgsChange: (args) =>
-          ProjectsApi.update(p.id, ProjectUpdate(launchArguments: args)).then((_) => _projects.refresh()).ignore(),
+      onLaunchArgsChange: (args) async {
+        await ProjectsApi.update(p.id, ProjectUpdate(launchArguments: args));
+        await _projects.refresh();
+      },
       onShowGitSidebar: () => AppSignals.emit(showGitSidebarSignal, GitSidebarTarget(project: p, gitStatus: git.statusMap[p.path])),
       onToggleSelect: (modifiers) => _toggleSelect(p.id, modifiers, visualOrder),
     );
@@ -766,33 +821,18 @@ class ProjectsViewState extends ConsumerState<ProjectsView> {
 
     Widget body;
     if (!projectsState.loaded && projectsState.error == null && projects.isEmpty) {
-      // First load still in flight: show nothing rather than flashing the "no projects" state.
-      body = const SizedBox.shrink();
+      // First load still in flight: show a loading panel rather than flashing the "no projects" state.
+      body = Padding(
+        padding: contentPadding,
+        child: GhStatePanel.loading(title: ghTr('loading')),
+      );
     } else if (projectsState.error != null && projects.isEmpty) {
-      body = Center(
-        child: Padding(
-          padding: EdgeInsets.symmetric(vertical: theme.space(16)),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            spacing: theme.space(3),
-            children: [
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: theme.rem(24)),
-                child: Text(
-                  tr.common.projects_load_error,
-                  textAlign: TextAlign.center,
-                  style: theme.text(size: GhTextSize.sm, color: theme.muted),
-                ),
-              ),
-              GhButton(
-                label: tr.common.retry,
-                variant: GhButtonVariant.primary,
-                weight: GhWeight.normal,
-                paddingY: 2,
-                onPressed: () => _projects.refresh().ignore(),
-              ),
-            ],
-          ),
+      body = Padding(
+        padding: contentPadding,
+        child: GhStatePanel.error(
+          title: tr.common.projects_load_error,
+          message: friendlyError(projectsState.error),
+          onRetry: () => _projects.refresh().ignore(),
         ),
       );
     } else if (_viewMode == ProjectViewMode.kanban) {
@@ -804,6 +844,7 @@ class ProjectsViewState extends ConsumerState<ProjectsView> {
           cardBuilder: cardBuilder,
           selectedIds: _selected,
           hasActiveFilters: hasActiveFilters,
+          onClearFilters: _clearFilters,
           compact: widget.gitSidebarOpen,
           onReorder: dragEnabled
               ? (ids) async {
@@ -835,6 +876,7 @@ class ProjectsViewState extends ConsumerState<ProjectsView> {
         onUnhideCategory: (id) => ref.read(categoriesProvider.notifier).setHidden(id, false).ignore(),
         onCategoryContextMenu: openCategoryMenu,
         hasActiveFilters: hasActiveFilters,
+        onClearFilters: _clearFilters,
       );
     } else {
       body = ProjectCardList(
@@ -843,6 +885,7 @@ class ProjectsViewState extends ConsumerState<ProjectsView> {
         host: host,
         selectedIds: _selected,
         hasActiveFilters: hasActiveFilters,
+        onClearFilters: _clearFilters,
         searchActive: parsed.active,
         categories: surfaceCategories,
         categoriesEnabled: groupingEnabled,

@@ -107,6 +107,7 @@ class _CreateProjectModalState extends ConsumerState<CreateProjectModal> {
   String _license = '';
   bool _gitAvailable = true;
   String? _gitWarning;
+  String? _remoteError;
   String? _remoteSuccess;
   bool _busy = false;
   bool _initializingGit = false;
@@ -117,7 +118,7 @@ class _CreateProjectModalState extends ConsumerState<CreateProjectModal> {
   String _remoteProvider = 'github';
   bool _remotePrivate = true;
 
-  bool get _finished => _gitWarning != null || _remoteSuccess != null;
+  bool get _finished => _gitWarning != null || _remoteError != null || _remoteSuccess != null;
 
   bool get _hasRemoteAuth => _gitAuth?.github != null || _gitAuth?.gitlab != null;
 
@@ -189,6 +190,10 @@ class _CreateProjectModalState extends ConsumerState<CreateProjectModal> {
       _nameNode.requestFocus();
       return;
     }
+    if (_version.isEmpty) {
+      setState(() => _error = ghTr('no_engine_warning'));
+      return;
+    }
     final pathError = ghPathError(location, GhPathKind.folder);
     if (pathError != null) {
       setState(() => _locationPathError = pathError);
@@ -236,7 +241,7 @@ class _CreateProjectModalState extends ConsumerState<CreateProjectModal> {
           if (mounted) setState(() => _remoteSuccess = result.url);
           return;
         } catch (reason) {
-          if (mounted) setState(() => _gitWarning = '$reason');
+          if (mounted) setState(() => _remoteError = '$reason');
           return;
         } finally {
           if (mounted) setState(() => _creatingRemote = false);
@@ -328,45 +333,6 @@ class _CreateProjectModalState extends ConsumerState<CreateProjectModal> {
       ),
       GhToggle(checked: checked, onChanged: onChanged, disabled: disabled, label: label),
     ],
-  );
-
-  Widget _notice(GhTheme theme, {required Color color, required FaIconData icon, String? title, required String text}) => Semantics(
-    liveRegion: true,
-    child: Container(
-      padding: EdgeInsets.symmetric(horizontal: theme.space(4), vertical: theme.space(3.5)),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(theme.radiusItem),
-        border: Border.all(color: color.withValues(alpha: 0.25)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: theme.space(3),
-        children: [
-          Padding(
-            padding: EdgeInsets.only(top: theme.space(0.5)),
-            child: GhIcon(icon, size: theme.space(4), color: color),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: theme.space(1),
-              children: [
-                if (title != null)
-                  Text(
-                    title,
-                    style: theme.text(size: GhTextSize.sm, weight: GhWeight.semibold, color: color),
-                  ),
-                SelectableText(
-                  text,
-                  style: theme.text(size: GhTextSize.xs, color: title != null ? theme.muted : color, lineHeight: 1.625),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    ),
   );
 
   Widget _iconTile(GhTheme theme, Translations$common$en_US tr) {
@@ -653,9 +619,11 @@ class _CreateProjectModalState extends ConsumerState<CreateProjectModal> {
     spacing: theme.space(3),
     children: [
       if (_gitWarning != null)
-        _notice(theme, color: theme.amber, icon: GhIcons.alertTriangle, title: tr.git_init_warning_title, text: _gitWarning!),
+        GhAlertBox(tone: GhAlertTone.amber, icon: GhIcons.alertTriangle, title: tr.git_init_warning_title, text: _gitWarning),
+      if (_remoteError != null)
+        GhAlertBox(tone: GhAlertTone.danger, icon: GhIcons.alertTriangle, title: ghTr('settings:create_remote_failed_title'), text: _remoteError),
       if (_remoteSuccess != null)
-        _notice(theme, color: theme.mint, icon: GhIcons.circleCheck, title: tr.remote_repo_created_title, text: _remoteSuccess!),
+        GhAlertBox(tone: GhAlertTone.mint, icon: GhIcons.circleCheck, title: tr.remote_repo_created_title, text: _remoteSuccess),
     ],
   );
 

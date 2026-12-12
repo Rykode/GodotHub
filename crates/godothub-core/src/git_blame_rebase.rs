@@ -182,16 +182,21 @@ fn has_tracked_changes(path: &str, env: &[(&str, &str)]) -> Result<bool, String>
 fn settle_rebase(path: &str, out: &std::process::Output, before: &str, what: &str, env: &[(&str, &str)]) -> Result<MergeResult, String> {
     let state = operation_state(path, env)?;
     if state == OperationState::Rebasing {
+        let conflicts = unmerged_files(path, env)?;
+        if conflicts.is_empty() && !out.status.success() {
+            // Stopped for a reason other than conflicts (identity, hook, signing): the rebase stays as it is.
+            return Err(failure(out, what));
+        }
         return Ok(MergeResult {
             state: MergeState::Conflicts,
-            conflicts: unmerged_files(path, env),
+            conflicts,
         });
     }
     if !out.status.success() {
         return Err(failure(out, what));
     }
     // An auto-stash that did not apply cleanly leaves conflicts behind even though the rebase itself finished.
-    let leftover = unmerged_files(path, env);
+    let leftover = unmerged_files(path, env)?;
     if !leftover.is_empty() {
         return Ok(MergeResult {
             state: MergeState::Conflicts,
@@ -224,6 +229,12 @@ pub(crate) fn rebase_start(path: &str, onto: &str, autostash: bool, env: &[(&str
         return Err(DIRTY_MESSAGE.into());
     }
     let mut args = vec!["rebase"];
+    // Without this a rebase flattens merge commits. It is only added when there are merges to keep, because it also
+    // puts label/reset lines in the todo list and the step counter would show them.
+    let merges = git_env(path, &["rev-list", "--merges", "--max-count=1", &format!("{onto}..HEAD"), "--"], env)?;
+    if merges.status.success() && !git_helpers::output_stdout(&merges).trim().is_empty() {
+        args.push("--rebase-merges");
+    }
     if autostash {
         args.push("--autostash");
     }
@@ -361,7 +372,7 @@ pub(crate) fn log_refs(path: &str, env: &[(&str, &str)]) -> Result<Vec<RefLabel>
         path,
         &[
             "for-each-ref",
-            "--format=%(objectname)%00%(*objectname)%00%(refname)%00%(HEAD)",
+            "--format=%(objectname)%00%(*objectname)%00%(refname)%00%(HEAD)%00%(symref)",
             "refs/heads",
             "refs/remotes",
             "refs/tags",
@@ -376,11 +387,13 @@ pub(crate) fn log_refs(path: &str, env: &[(&str, &str)]) -> Result<Vec<RefLabel>
         let (Some(object), Some(peeled), Some(refname), Some(head)) = (parts.next(), parts.next(), parts.next(), parts.next()) else {
             continue;
         };
+        let symref = parts.next().unwrap_or("");
         let hash = if peeled.is_empty() { object } else { peeled }.to_string();
         let (name, kind) = if let Some(n) = refname.strip_prefix("refs/heads/") {
             (n, RefKind::Branch)
         } else if let Some(n) = refname.strip_prefix("refs/remotes/") {
-            if n.ends_with("/HEAD") {
+            // Only the symbolic `<remote>/HEAD` is noise; a real branch named HEAD on a remote stays.
+            if n.ends_with("/HEAD") && !symref.is_empty() {
                 continue;
             }
             (n, RefKind::Remote)

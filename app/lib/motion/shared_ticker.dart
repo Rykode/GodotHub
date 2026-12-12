@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import '../state/app_lifecycle.dart' show ghAppHidden;
+
 typedef GhTickListener = void Function(int now);
 
 class GhSharedTicker extends ChangeNotifier implements ValueListenable<int> {
@@ -62,6 +64,7 @@ class GhSharedTicker extends ChangeNotifier implements ValueListenable<int> {
     }
     _current = DateTime.now().millisecondsSinceEpoch;
     _timer = Timer.periodic(interval, (_) {
+      if (ghAppHidden()) return;
       _current = DateTime.now().millisecondsSinceEpoch;
       for (final listener in _subscribers.toList()) {
         listener(_current);

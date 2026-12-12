@@ -91,10 +91,27 @@ void main() {
       final far = _rect('far', 300, 0, 100, 50);
       final drop = [a, b, zone, far];
       const collision = Rect.fromLTWH(0, 20, 100, 50);
-      expect(detectProjectCollisions(categoryPrefix: 'cat:', droppables: drop, collisionRect: collision, pointer: const Offset(10, 20)).first.id, 'a');
-      expect(detectProjectCollisions(categoryPrefix: 'cat:', droppables: drop, collisionRect: collision, pointer: const Offset(10, 55)).first.id, 'a');
-      expect(detectProjectCollisions(categoryPrefix: 'cat:', droppables: drop, collisionRect: collision, pointer: const Offset(10, 300)).single.id, 'cat:X');
-      expect(detectProjectCollisions(categoryPrefix: 'cat:', droppables: [a, far], collisionRect: collision, pointer: const Offset(200, 20)), isEmpty);
+      expect(
+        detectProjectCollisions(categoryPrefix: 'cat:', droppables: drop, collisionRect: collision, pointer: const Offset(10, 20)).first.id,
+        'a',
+      );
+      expect(
+        detectProjectCollisions(categoryPrefix: 'cat:', droppables: drop, collisionRect: collision, pointer: const Offset(10, 55)).first.id,
+        'a',
+      );
+      expect(
+        detectProjectCollisions(
+          categoryPrefix: 'cat:',
+          droppables: drop,
+          collisionRect: collision,
+          pointer: const Offset(10, 300),
+        ).single.id,
+        'cat:X',
+      );
+      expect(
+        detectProjectCollisions(categoryPrefix: 'cat:', droppables: [a, far], collisionRect: collision, pointer: const Offset(200, 20)),
+        isEmpty,
+      );
       expect(detectProjectCollisions(categoryPrefix: 'cat:', droppables: drop, collisionRect: collision).first.id, 'a');
       expect(
         detectProjectCollisions(categoryPrefix: 'cat:', droppables: [zone], collisionRect: const Rect.fromLTWH(10, 10, 10, 10)).single.id,
@@ -107,16 +124,20 @@ void main() {
     final projects = [_p('a', 'X'), _p('b', 'X'), _p('c', 'Y')];
     final categories = [_cat('X'), _cat('Y')];
 
-    ProjectDndController controller({Set<String>? selected, ProjectReorderCallback? onReorder, ProjectMoveCallback? onMove, bool grouped = true}) =>
-        ProjectDndController(
-          projects: projects,
-          categories: categories,
-          grouped: grouped,
-          prefixes: _prefixes,
-          selectedIds: selected,
-          onReorder: onReorder,
-          onMoveProjects: onMove,
-        );
+    ProjectDndController controller({
+      Set<String>? selected,
+      ProjectReorderCallback? onReorder,
+      ProjectMoveCallback? onMove,
+      bool grouped = true,
+    }) => ProjectDndController(
+      projects: projects,
+      categories: categories,
+      grouped: grouped,
+      prefixes: _prefixes,
+      selectedIds: selected,
+      onReorder: onReorder,
+      onMoveProjects: onMove,
+    );
 
     test('drag start carries the selection only when it includes the dragged card', () {
       final dnd = controller(selected: {'a', 'c'});
@@ -177,9 +198,11 @@ void main() {
 
     test('a failing callback raises an error toast', () async {
       final toasts = <GhToastItem>[];
-      final unsubscribe = subscribeToasts((items) => toasts
-        ..clear()
-        ..addAll(items));
+      final unsubscribe = subscribeToasts(
+        (items) => toasts
+          ..clear()
+          ..addAll(items),
+      );
       addTearDown(unsubscribe);
       final dnd = controller(onReorder: (_) => throw StateError('save failed'));
       dnd.dragStart('a');

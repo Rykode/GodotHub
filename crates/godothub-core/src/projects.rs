@@ -235,12 +235,11 @@ pub(crate) fn register_project_in_workspace(
     godot_version: String,
 ) -> Result<Project, String> {
     let project_path = native_path(project_path);
-    let mut projects = read_projects_from(workspace_dir);
-    if let Some(existing) = projects
-        .iter()
+    if let Some(existing) = read_projects_from(workspace_dir)
+        .into_iter()
         .find(|project| same_path(&project.path, &project_path))
     {
-        return Ok(existing.clone());
+        return Ok(existing);
     }
 
     let name = resolve_project_name(&project_path).unwrap_or_else(|| {
@@ -258,7 +257,7 @@ pub(crate) fn register_project_in_workspace(
         last_opened: None,
         category: None,
         pinned: false,
-        sort_order: next_sort_order(&projects, &None),
+        sort_order: 0,
         launch_arguments: String::new(),
         tags: resolve_project_tags(&project_path),
         total_time_seconds: 0,
@@ -267,8 +266,20 @@ pub(crate) fn register_project_in_workspace(
         time_week_seconds: 0,
         missing: false,
     };
-    projects.push(project.clone());
-    write_projects_to(workspace_dir, &projects)?;
+    let mut project = project;
+    let mut existing: Option<Project> = None;
+    persist::update_json::<ProjectStore, _>(&projects_path(workspace_dir), |store| {
+        if let Some(found) = store.projects.iter().find(|p| same_path(&p.path, &project_path)) {
+            existing = Some(found.clone());
+            return;
+        }
+        project.sort_order = next_sort_order(&store.projects, &None);
+        store.projects.push(project.clone());
+    })
+    .map_err(|e| e.to_string())?;
+    if let Some(found) = existing {
+        return Ok(found);
+    }
     let _ = crate::project_identity::ensure_project_identity(
         &project.path,
         &project.id,
@@ -400,6 +411,7 @@ fn settle_stale_sessions_inner(
                         pid: running_process.pid,
                         project_path: p.path.clone(),
                     },
+                    false,
                 );
             } else {
                 settle_project_session(app, &p.id, None);
@@ -410,7 +422,7 @@ fn settle_stale_sessions_inner(
     *last_ok.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
 }
 
-fn retrack_stale_session(app: &AppHandle, project: &Project, handle: TrackedHandle) {
+fn retrack_stale_session(app: &AppHandle, project: &Project, handle: TrackedHandle, reopen_when_closed: bool) {
     let Some(state) = app.try_state::<ActiveProcesses>() else {
         return;
     };
@@ -433,7 +445,7 @@ fn retrack_stale_session(app: &AppHandle, project: &Project, handle: TrackedHand
     state.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(id.clone(), tracked);
 
     std::thread::spawn(move || {
-        wait_until_exited(&app_clone, &id);
+        wait_until_exited(&app_clone, &id, reopen_when_closed);
     });
 }
 
@@ -477,6 +489,10 @@ pub fn path_is_within(path: &str, folder: &str) -> bool {
     if path == folder {
         return true;
     }
+    if folder.ends_with('/') {
+        // a bare root such as "/" or "c:/" keeps its separator after trimming
+        return path.starts_with(&folder);
+    }
     match path.strip_prefix(&folder) {
         Some(rest) => rest.starts_with('/'),
         None => false,
@@ -495,9 +511,23 @@ fn undismiss(app: &AppHandle, path: &str) {
         let _ = settings::write_settings(app, &s);
     }
     let mut archive = read_dismissed_archive(app);
-    if archive.remove(&normalize_path(path)).is_some() {
-        write_dismissed_archive(app, &archive);
+    if take_archived(&mut archive, path).is_some() {
+        let _ = write_dismissed_archive(app, &archive);
     }
+}
+
+fn archive_key(path: &str) -> String {
+    let key = normalize_path(path);
+    if cfg!(windows) { key.replace('\\', "/") } else { key }
+}
+
+/// Removes the archived entry for `path`, also matching keys saved with backslashes by older builds.
+fn take_archived(archive: &mut BTreeMap<String, Project>, path: &str) -> Option<Project> {
+    if let Some(found) = archive.remove(&archive_key(path)) {
+        return Some(found);
+    }
+    let legacy = archive.keys().find(|key| same_path(key, path)).cloned()?;
+    archive.remove(&legacy)
 }
 
 fn dismissed_archive_file(app: &AppHandle) -> PathBuf {
@@ -512,8 +542,8 @@ fn read_dismissed_archive(app: &AppHandle) -> BTreeMap<String, Project> {
     serde_json::from_str(&fs::read_to_string(&file).unwrap_or_default()).unwrap_or_default()
 }
 
-fn write_dismissed_archive(app: &AppHandle, archive: &BTreeMap<String, Project>) {
-    let _ = persist::write_json(&dismissed_archive_file(app), archive);
+fn write_dismissed_archive(app: &AppHandle, archive: &BTreeMap<String, Project>) -> Result<(), String> {
+    persist::write_json(&dismissed_archive_file(app), archive).map_err(|e| e.to_string())
 }
 
 fn next_sort_order(projects: &[Project], category: &Option<String>) -> i64 {
@@ -700,7 +730,7 @@ fn split_naming_words(name: &str) -> Vec<String> {
     let chars: Vec<char> = name.chars().collect();
     let n = chars.len();
     for (i, &c) in chars.iter().enumerate() {
-        if !c.is_ascii_alphanumeric() {
+        if !c.is_alphanumeric() {
             if !current.is_empty() {
                 words.push(std::mem::take(&mut current));
             }
@@ -708,12 +738,12 @@ fn split_naming_words(name: &str) -> Vec<String> {
         }
         if !current.is_empty() {
             let last = current.chars().last().unwrap();
-            let split = (last.is_ascii_lowercase() || last.is_ascii_digit())
-                && c.is_ascii_uppercase()
-                || last.is_ascii_uppercase()
-                    && c.is_ascii_uppercase()
+            let split = (last.is_lowercase() || last.is_ascii_digit())
+                && c.is_uppercase()
+                || last.is_uppercase()
+                    && c.is_uppercase()
                     && i + 1 < n
-                    && chars[i + 1].is_ascii_lowercase();
+                    && chars[i + 1].is_lowercase();
             if split {
                 words.push(std::mem::take(&mut current));
             }
@@ -727,6 +757,10 @@ fn split_naming_words(name: &str) -> Vec<String> {
 }
 
 pub(crate) fn apply_naming_convention(name: &str, convention: &str) -> String {
+    sanitize_folder_name(&convert_naming(name, convention))
+}
+
+fn convert_naming(name: &str, convention: &str) -> String {
     let words = split_naming_words(name);
     if words.is_empty() {
         return name.trim().to_string();
@@ -763,6 +797,98 @@ pub(crate) fn apply_naming_convention(name: &str, convention: &str) -> String {
     }
 }
 
+/// Quotes a value for project.godot, escaping `\` and `"`. Control characters are refused.
+pub(crate) fn godot_quote(value: &str) -> Result<String, String> {
+    if value.chars().any(char::is_control) {
+        return Err("Names and tags cannot contain control characters".into());
+    }
+    let mut out = String::with_capacity(value.len() + 2);
+    out.push('"');
+    for c in value.chars() {
+        if c == '\\' || c == '"' {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push('"');
+    Ok(out)
+}
+
+/// Reads the quoted strings of a `PackedStringArray(...)` body, honouring escapes.
+fn parse_quoted_list(inner: &str) -> Vec<String> {
+    let mut items = Vec::new();
+    let mut current: Option<String> = None;
+    let mut chars = inner.chars();
+    while let Some(c) = chars.next() {
+        match (&mut current, c) {
+            (None, '"') => current = Some(String::new()),
+            (Some(buf), '\\') => {
+                if let Some(next) = chars.next() {
+                    buf.push(match next {
+                        'n' => '\n',
+                        't' => '\t',
+                        other => other,
+                    });
+                }
+            }
+            (Some(_), '"') => items.extend(current.take()),
+            (Some(buf), other) => buf.push(other),
+            (None, _) => {}
+        }
+    }
+    items
+}
+
+/// Edits the lines of a project.godot text and keeps its line ending and trailing newline.
+fn edit_godot_lines(text: &str, edit: impl FnOnce(&mut Vec<String>)) -> String {
+    let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut lines: Vec<String> = text.lines().map(String::from).collect();
+    edit(&mut lines);
+    let mut out = lines.join(eol);
+    if text.is_empty() || text.ends_with('\n') {
+        out.push_str(eol);
+    }
+    out
+}
+
+/// Replaces the `key=` line, or adds it under `[application]` when it is missing.
+fn set_application_key(lines: &mut Vec<String>, key: &str, line: String, replace_all: bool) {
+    let prefix = format!("{key}=");
+    let mut found = false;
+    for existing in lines.iter_mut() {
+        if existing.trim().starts_with(&prefix) {
+            *existing = line.clone();
+            found = true;
+            if !replace_all {
+                break;
+            }
+        }
+    }
+    if found {
+        return;
+    }
+    if let Some(idx) = lines.iter().position(|l| l.trim() == "[application]") {
+        lines.insert(idx + 1, line);
+    } else {
+        lines.push(String::new());
+        lines.push("[application]".to_string());
+        lines.push(line);
+    }
+}
+
+pub(crate) fn write_godot_file(path: &Path, content: &str) -> Result<(), String> {
+    persist::write_bytes(path, content.as_bytes()).map_err(|e| e.to_string())
+}
+
+/// Folder names must stay one path component: no separators, drive letters or `..`.
+fn sanitize_folder_name(name: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .map(|c| if c.is_control() || "\\/:*?\"<>|".contains(c) { '_' } else { c })
+        .collect();
+    cleaned.trim().trim_end_matches(['.', ' ']).to_string()
+}
+
 pub async fn create_project(
     app: AppHandle,
     name: String,
@@ -774,6 +900,10 @@ pub async fn create_project(
 ) -> Result<Project, String> {
     let settings = settings::read_settings(&app);
     let folder_name = apply_naming_convention(&name, &settings.directory_naming_convention);
+    if folder_name.is_empty() {
+        return Err("Enter a valid project name".into());
+    }
+    let name_value = godot_quote(&name)?;
     let project_dir = PathBuf::from(&location).join(&folder_name);
     if project_dir.exists() {
         return Err(format!(
@@ -795,8 +925,8 @@ pub async fn create_project(
 
     let feature_tag = version_feature_tag(&godot_version);
     let mut project_godot = format!(
-        "; Engine configuration file.\n\n[application]\n\nconfig/name=\"{}\"\nconfig/icon=\"res://icon.svg\"\nconfig/features=PackedStringArray(\"{}\")\n",
-        name, feature_tag
+        "; Engine configuration file.\n\n[application]\n\nconfig/name={}\nconfig/icon=\"res://icon.svg\"\nconfig/features=PackedStringArray(\"{}\")\n",
+        name_value, feature_tag
     );
 
     if let Some(icon) = &icon_path {
@@ -816,37 +946,16 @@ pub async fn create_project(
     }
 
     if project_dir.join("project.godot").exists() {
-        let existing = fs::read_to_string(project_dir.join("project.godot")).unwrap_or_default();
-        let mut lines: Vec<String> = existing
-            .lines()
-            .map(|l| {
-                let trimmed = l.trim();
-                if trimmed.starts_with("config/name=") {
-                    format!("config/name=\"{}\"", name)
-                } else {
-                    l.to_string()
-                }
-            })
-            .collect();
-
-        if !lines.iter().any(|l| l.trim().starts_with("config/name=")) {
-            if let Some(idx) = lines.iter().position(|l| l.trim() == "[application]") {
-                lines.insert(idx + 1, format!("config/name=\"{}\"", name));
-            } else {
-                lines.push(String::new());
-                lines.push("[application]".to_string());
-                lines.push(format!("config/name=\"{}\"", name));
-            }
-        }
-
-        fs::write(project_dir.join("project.godot"), lines.join("\n"))
-            .map_err(|e| e.to_string())?;
+        let existing = fs::read_to_string(project_dir.join("project.godot")).map_err(|e| e.to_string())?;
+        let updated = edit_godot_lines(&existing, |lines| {
+            set_application_key(lines, "config/name", format!("config/name={name_value}"), true)
+        });
+        write_godot_file(&project_dir.join("project.godot"), &updated)?;
     } else {
         fs::write(project_dir.join("project.godot"), &project_godot).map_err(|e| e.to_string())?;
         let _ = fs::create_dir(project_dir.join(".godot"));
     }
 
-    let mut projects = read_projects(&app);
     let project_path = project_dir.to_string_lossy().to_string();
     let mut effective_category = category.as_ref().and_then(|c| {
         if c.trim().is_empty() {
@@ -868,7 +977,7 @@ pub async fn create_project(
         last_opened: None,
         category: effective_category.clone(),
         pinned: false,
-        sort_order: next_sort_order(&projects, &effective_category),
+        sort_order: 0,
         launch_arguments: String::new(),
         tags,
         total_time_seconds: 0,
@@ -878,8 +987,13 @@ pub async fn create_project(
         missing: false,
     };
 
-    projects.push(project.clone());
-    write_projects(&app, &projects)?;
+    let mut project = project;
+    let added = project.clone();
+    update_projects(&app, |projects| {
+        project.sort_order = next_sort_order(projects, &effective_category);
+        projects.push(project.clone());
+    })?;
+    let project = Project { sort_order: project.sort_order, ..added };
     let _ = crate::project_identity::ensure_project_identity(
         &project.path,
         &project.id,
@@ -902,7 +1016,7 @@ pub async fn duplicate_project(
     let settings = settings::read_settings(&app);
     let projects = read_projects(&app);
     let source = projects
-        .iter()
+        .into_iter()
         .find(|p| p.id == id)
         .ok_or_else(|| "Project not found".to_string())?;
     let source_dir = PathBuf::from(&source.path);
@@ -915,6 +1029,10 @@ pub async fn duplicate_project(
         _ => source_dir.parent().unwrap_or(&source_dir).to_path_buf(),
     };
     let folder_name = apply_naming_convention(&name, &settings.directory_naming_convention);
+    if folder_name.is_empty() {
+        return Err("Enter a valid project name".into());
+    }
+    let name_value = godot_quote(&name)?;
     let target_dir = dest.join(&folder_name);
     if target_dir.exists() {
         return Err(format!(
@@ -927,30 +1045,13 @@ pub async fn duplicate_project(
 
     let godot_path = target_dir.join("project.godot");
     if godot_path.exists() {
-        let existing = fs::read_to_string(&godot_path).unwrap_or_default();
-        let lines: Vec<String> = existing
-            .lines()
-            .map(|l| {
-                let trimmed = l.trim();
-                if trimmed.starts_with("config/name=") {
-                    format!("config/name=\"{}\"", name)
-                } else {
-                    l.to_string()
-                }
-            })
-            .collect();
-        if !lines.iter().any(|l| l.trim().starts_with("config/name=")) {
-            if let Some(idx) = lines.iter().position(|l| l.trim() == "[application]") {
-                let mut updated = lines;
-                updated.insert(idx + 1, format!("config/name=\"{}\"", name));
-                fs::write(&godot_path, updated.join("\n")).map_err(|e| e.to_string())?;
-            }
-        } else {
-            fs::write(&godot_path, lines.join("\n")).map_err(|e| e.to_string())?;
-        }
+        let existing = fs::read_to_string(&godot_path).map_err(|e| e.to_string())?;
+        let updated = edit_godot_lines(&existing, |lines| {
+            set_application_key(lines, "config/name", format!("config/name={name_value}"), true)
+        });
+        write_godot_file(&godot_path, &updated)?;
     }
 
-    let mut projects = read_projects(&app);
     let project_path = target_dir.to_string_lossy().to_string();
     let tags = resolve_project_tags(&project_path);
     let category = source
@@ -966,7 +1067,7 @@ pub async fn duplicate_project(
         last_opened: None,
         category: category.clone(),
         pinned: false,
-        sort_order: next_sort_order(&projects, &category),
+        sort_order: 0,
         launch_arguments: String::new(),
         tags,
         total_time_seconds: 0,
@@ -976,8 +1077,11 @@ pub async fn duplicate_project(
         missing: false,
     };
 
-    projects.push(project.clone());
-    write_projects(&app, &projects)?;
+    let mut project = project;
+    update_projects(&app, |projects| {
+        project.sort_order = next_sort_order(projects, &category);
+        projects.push(project.clone());
+    })?;
     if let Err(error) = crate::project_todos::copy_project_todos(&app, &id, &project.id) {
         eprintln!("Could not copy to-dos to the duplicated project: {error}");
     }
@@ -1056,39 +1160,35 @@ fn rebind_project_to_spec(
 
 pub fn rebind_projects_to_version(app: &AppHandle, version: &InstalledGodotVersion) {
     let installed = crate::godot_versions::read_registry(app);
-    let mut projects = read_projects(app);
-    let mut changed = false;
-    for p in projects.iter_mut() {
-        let Some(spec) = crate::godotenv::detect_version(&p.path) else {
-            continue;
-        };
-        if !crate::godotenv::matches_detected(&spec, &version.tag) {
-            continue;
+    let _ = update_projects(app, |projects| {
+        for p in projects.iter_mut() {
+            let Some(spec) = crate::godotenv::detect_version(&p.path) else {
+                continue;
+            };
+            if !crate::godotenv::matches_detected(&spec, &version.tag) {
+                continue;
+            }
+            rebind_project_to_spec(p, &spec, &installed);
         }
-        if rebind_project_to_spec(p, &spec, &installed) {
-            changed = true;
-        }
-    }
-    if changed {
-        let _ = write_projects(app, &projects);
-    }
+    });
 }
 
 pub fn rebind_projects_to_installed(app: &AppHandle) {
     let installed = crate::godot_versions::read_registry(app);
-    let mut projects = read_projects(app);
-    let mut changed = false;
-    for p in projects.iter_mut() {
-        let Some(spec) = crate::godotenv::detect_version(&p.path) else {
-            continue;
-        };
-        if rebind_project_to_spec(p, &spec, &installed) {
-            changed = true;
+    let _ = update_projects(app, |projects| {
+        for p in projects.iter_mut() {
+            let Some(spec) = crate::godotenv::detect_version(&p.path) else {
+                continue;
+            };
+            rebind_project_to_spec(p, &spec, &installed);
         }
-    }
-    if changed {
-        let _ = write_projects(app, &projects);
-    }
+    });
+}
+
+enum Registered {
+    New,
+    Archived,
+    Relocated,
 }
 
 pub fn register_project(
@@ -1100,12 +1200,6 @@ pub fn register_project(
     if !PathBuf::from(&path).join("project.godot").exists() {
         return Err("No project.godot found in the selected folder".into());
     }
-    let folder_name = PathBuf::from(&path)
-        .file_name()
-        .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_else(|| "Untitled".into());
-    let name = resolve_project_name(&path).unwrap_or(folder_name);
-
     let category = category.filter(|c| !c.trim().is_empty());
     let rule_category = if category.is_none() {
         crate::categories::category_for_path(&app, &path)
@@ -1113,14 +1207,52 @@ pub fn register_project(
         None
     };
 
-    let mut projects = read_projects(&app);
+    let mut archive = read_dismissed_archive(&app);
+    let mut outcome: Option<Result<(Project, Registered), String>> = None;
+    update_projects(&app, |projects| {
+        outcome = Some(register_into(&app, projects, &mut archive, &path, godot_version, category, rule_category));
+    })?;
+    let (project, kind) = outcome.ok_or("Could not register the project")??;
+    match kind {
+        Registered::Archived => {
+            if let Err(error) = write_dismissed_archive(&app, &archive) {
+                eprintln!("Could not update the dismissed project archive: {error}");
+            }
+        }
+        Registered::Relocated => undismiss(&app, &path),
+        Registered::New => {}
+    }
+    let _ = crate::project_identity::ensure_project_identity(&path, &project.id, project.category.as_deref());
+    if matches!(kind, Registered::Archived) {
+        undismiss(&app, &path);
+    }
+    Ok(project)
+}
+
+fn register_into(
+    app: &AppHandle,
+    projects: &mut Vec<Project>,
+    archive: &mut BTreeMap<String, Project>,
+    path: &str,
+    godot_version: String,
+    category: Option<String>,
+    rule_category: Option<String>,
+) -> Result<(Project, Registered), String> {
+    let path = path.to_string();
+    let folder_name = PathBuf::from(&path)
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| "Untitled".into());
+    let name = resolve_project_name(&path).unwrap_or(folder_name);
+
     if projects.iter().any(|p| same_path(&p.path, &path)) {
         return Err("This project is already in your library".into());
     }
     if let Some(identity) = crate::repo_identity::identity(Path::new(&path)) {
-        if let Some(existing) = projects.iter().find(|p| {
-            crate::repo_identity::identity(Path::new(&p.path)).as_ref() == Some(&identity)
-        }) {
+        if let Some(existing) = projects
+            .iter()
+            .find(|p| crate::repo_identity::identity(Path::new(&p.path)).as_ref() == Some(&identity))
+        {
             return Err(format!(
                 "This is another worktree of \"{}\", which is already in your library. Switch worktrees from its Git sidebar.",
                 existing.name
@@ -1136,31 +1268,22 @@ pub fn register_project(
     let carried_category = crate::project_identity::read_project_category(&path);
     if let Some(id) = &carried_id {
         if let Some(idx) = projects.iter().position(|p| &p.id == id) {
-            let old_path_exists = Path::new(&projects[idx].path)
-                .join("project.godot")
-                .exists();
-            if !same_path(&projects[idx].path, &path) && !old_path_exists {
-                return relocate_project_entry(
-                    app,
-                    projects,
-                    idx,
-                    path,
-                    godot_version,
-                    category,
-                    rule_category,
-                );
+            let old = Path::new(&projects[idx].path);
+            // An offline drive also makes the old path vanish, so only take over the entry when the
+            // drive (or share) the old path lived on is reachable. A renamed or deleted parent folder is fine.
+            let old_parent_online = old.ancestors().last().map(|root| root.as_os_str().is_empty() || root.exists()).unwrap_or(false);
+            if !same_path(&projects[idx].path, &path) && !old.join("project.godot").exists() && old_parent_online {
+                let updated = relocate_project_entry(app, projects, idx, &path, godot_version, category, rule_category);
+                return Ok((updated, Registered::Relocated));
             }
         }
     }
 
-    let mut archive = read_dismissed_archive(&app);
-    if let Some(mut archived) = archive.remove(&normalize_path(&path)) {
+    if let Some(mut archived) = take_archived(archive, &path) {
         archived.session_started_at_ms = None;
         archived.time_today_seconds = 0;
         archived.time_week_seconds = 0;
-        let folder_name = PathBuf::from(&path)
-            .file_name()
-            .map(|n| n.to_string_lossy().to_string());
+        let folder_name = PathBuf::from(&path).file_name().map(|n| n.to_string_lossy().to_string());
         if let Some(folder) = folder_name {
             if archived.name == folder {
                 if let Some(resolved) = resolve_project_name(&path) {
@@ -1180,40 +1303,36 @@ pub fn register_project(
         }
         if archived.godot_version.is_empty() {
             if let Some(spec) = crate::godotenv::detect_version(&path) {
-                let installed = crate::godot_versions::read_registry(&app);
+                let installed = crate::godot_versions::read_registry(app);
                 if let Some(v) = crate::godotenv::best_match(&spec, &installed) {
                     archived.godot_version = v.tag.clone();
                 }
             }
         }
         if archived.godot_version.is_empty() {
-            if let Some(tag) = crate::discovery::engine_match_tag(&app, &path) {
+            if let Some(tag) = crate::discovery::engine_match_tag(app, &path) {
                 archived.godot_version = tag;
             }
         }
-        write_dismissed_archive(&app, &archive);
+        // A stale archive entry can carry an id that is in use again.
+        if projects.iter().any(|p| p.id == archived.id) {
+            archived.id = Uuid::new_v4().to_string();
+        }
         projects.push(archived.clone());
-        write_projects(&app, &projects)?;
-        let _ = crate::project_identity::ensure_project_identity(
-            &path,
-            &archived.id,
-            archived.category.as_deref(),
-        );
-        undismiss(&app, &path);
-        return Ok(archived);
+        return Ok((archived, Registered::Archived));
     }
 
     let mut godot_version = godot_version;
     if godot_version.is_empty() {
         if let Some(spec) = crate::godotenv::detect_version(&path) {
-            let installed = crate::godot_versions::read_registry(&app);
+            let installed = crate::godot_versions::read_registry(app);
             if let Some(v) = crate::godotenv::best_match(&spec, &installed) {
                 godot_version = v.tag.clone();
             }
         }
     }
     if godot_version.is_empty() {
-        if let Some(tag) = crate::discovery::engine_match_tag(&app, &path) {
+        if let Some(tag) = crate::discovery::engine_match_tag(app, &path) {
             godot_version = tag;
         }
     }
@@ -1231,7 +1350,7 @@ pub fn register_project(
     // doesn't fall back to Uncategorized.
     if category.is_none() {
         if let Some(name) = &carried_category {
-            crate::categories::ensure_category_exists(&app, name);
+            crate::categories::ensure_category_exists(app, name);
         }
     }
     let category = category.or(carried_category).or(rule_category);
@@ -1242,83 +1361,65 @@ pub fn register_project(
         godot_version,
         created_at: chrono::Utc::now().to_rfc3339(),
         last_opened: None,
-        sort_order: next_sort_order(&projects, &category),
+        sort_order: next_sort_order(projects, &category),
         category,
         pinned: false,
         launch_arguments: String::new(),
         tags,
-        total_time_seconds: crate::time_stats::total_seconds_for(&app, &project_id, Path::new(&path)),
+        total_time_seconds: crate::time_stats::total_seconds_for(app, &project_id, Path::new(&path)),
         session_started_at_ms: None,
         time_today_seconds: 0,
         time_week_seconds: 0,
         missing: false,
     };
     projects.push(project.clone());
-    write_projects(&app, &projects)?;
-    let _ = crate::project_identity::ensure_project_identity(
-        &path,
-        &project.id,
-        project.category.as_deref(),
-    );
-    Ok(project)
+    Ok((project, Registered::New))
 }
 
 /// Repoint an existing tracked project to a new path after its folder was
 /// renamed or moved. Time tracking is stored per project id, so keeping the
 /// same entry preserves all of its stats.
 fn relocate_project_entry(
-    app: AppHandle,
-    mut projects: Vec<Project>,
+    app: &AppHandle,
+    projects: &mut [Project],
     idx: usize,
-    path: String,
+    path: &str,
     godot_version: String,
     category: Option<String>,
     rule_category: Option<String>,
-) -> Result<Project, String> {
-    {
-        let project = &mut projects[idx];
-        project.path = path.clone();
-        let folder_name = PathBuf::from(&path)
-            .file_name()
-            .map(|n| n.to_string_lossy().to_string());
-        if let Some(folder) = folder_name {
-            if project.name == folder {
-                if let Some(resolved) = resolve_project_name(&path) {
-                    if !resolved.trim().is_empty() {
-                        project.name = resolved;
-                    }
+) -> Project {
+    let project = &mut projects[idx];
+    project.path = path.to_string();
+    let folder_name = PathBuf::from(path).file_name().map(|n| n.to_string_lossy().to_string());
+    if let Some(folder) = folder_name {
+        if project.name == folder {
+            if let Some(resolved) = resolve_project_name(path) {
+                if !resolved.trim().is_empty() {
+                    project.name = resolved;
                 }
             }
-        }
-        if !godot_version.is_empty() {
-            project.godot_version = godot_version;
-        } else if project.godot_version.is_empty() {
-            if let Some(spec) = crate::godotenv::detect_version(&path) {
-                let installed = crate::godot_versions::read_registry(&app);
-                if let Some(v) = crate::godotenv::best_match(&spec, &installed) {
-                    project.godot_version = v.tag.clone();
-                }
-            }
-        }
-        if let Some(cat) = category {
-            project.category = Some(cat);
-        } else if project.category.is_none() {
-            project.category = rule_category;
-        }
-        let tags = resolve_project_tags(&path);
-        if !tags.is_empty() {
-            project.tags = tags;
         }
     }
-    let updated = projects[idx].clone();
-    write_projects(&app, &projects)?;
-    let _ = crate::project_identity::ensure_project_identity(
-        &path,
-        &updated.id,
-        updated.category.as_deref(),
-    );
-    undismiss(&app, &path);
-    Ok(updated)
+    if !godot_version.is_empty() {
+        project.godot_version = godot_version;
+    } else if project.godot_version.is_empty() {
+        if let Some(spec) = crate::godotenv::detect_version(path) {
+            let installed = crate::godot_versions::read_registry(app);
+            if let Some(v) = crate::godotenv::best_match(&spec, &installed) {
+                project.godot_version = v.tag.clone();
+            }
+        }
+    }
+    if let Some(cat) = category {
+        project.category = Some(cat);
+    } else if project.category.is_none() {
+        project.category = rule_category;
+    }
+    let tags = resolve_project_tags(path);
+    if !tags.is_empty() {
+        project.tags = tags;
+    }
+    project.clone()
 }
 
 pub async fn import_project(
@@ -1340,13 +1441,51 @@ pub async fn import_project(
 }
 
 pub async fn remove_project(app: AppHandle, id: String, delete_files: bool) -> Result<(), String> {
-    let mut projects = read_projects(&app);
-    let idx = projects
-        .iter()
-        .position(|p| p.id == id)
+    let project = read_projects(&app)
+        .into_iter()
+        .find(|p| p.id == id)
         .ok_or("Project not found")?;
-    let project = projects.remove(idx);
-    write_projects(&app, &projects)?;
+
+    if delete_files {
+        let running = app
+            .try_state::<ActiveProcesses>()
+            .map(|state| state.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains_key(&id))
+            .unwrap_or(false);
+        if running {
+            return Err("Close the editor before deleting the project files.".into());
+        }
+        // Trash first: if it fails the entry stays and the folder is not re-imported as a stray.
+        let path = project.path.clone();
+        if Path::new(&path).exists() {
+            tokio::task::spawn_blocking(move || trash::delete_all([&path]).map_err(|e| e.to_string()))
+                .await
+                .map_err(|e| e.to_string())??;
+        }
+    }
+
+    let mut archived = false;
+    if !delete_files {
+        let mut snapshot = project.clone();
+        snapshot.session_started_at_ms = None;
+        snapshot.time_today_seconds = 0;
+        snapshot.time_week_seconds = 0;
+        let mut archive = read_dismissed_archive(&app);
+        archive.insert(archive_key(&project.path), snapshot);
+        match write_dismissed_archive(&app, &archive) {
+            Ok(()) => archived = true,
+            Err(error) => eprintln!("Could not archive the removed project: {error}"),
+        }
+    }
+
+    let removal = update_projects(&app, |projects| projects.retain(|p| p.id != id));
+    if let Err(error) = removal {
+        if archived {
+            let mut archive = read_dismissed_archive(&app);
+            archive.remove(&archive_key(&project.path));
+            let _ = write_dismissed_archive(&app, &archive);
+        }
+        return Err(error);
+    }
     crate::time_stats::retire_project(&app, &project.id, Path::new(&project.path));
 
     if !delete_files {
@@ -1355,14 +1494,6 @@ pub async fn remove_project(app: AppHandle, id: String, delete_files: bool) -> R
             s.dismissed_project_paths.push(project.path.clone());
             let _ = crate::settings::write_settings(&app, &s);
         }
-
-        let mut snapshot = project.clone();
-        snapshot.session_started_at_ms = None;
-        snapshot.time_today_seconds = 0;
-        snapshot.time_week_seconds = 0;
-        let mut archive = read_dismissed_archive(&app);
-        archive.insert(normalize_path(&project.path), snapshot);
-        write_dismissed_archive(&app, &archive);
     }
 
     crate::console::forget_console(&app, &id);
@@ -1374,11 +1505,6 @@ pub async fn remove_project(app: AppHandle, id: String, delete_files: bool) -> R
                 project.id, error
             );
         }
-
-        let path = project.path.clone();
-        tokio::task::spawn_blocking(move || {
-            let _ = trash::delete_all([&path]);
-        });
     }
 
     Ok(())
@@ -1403,7 +1529,26 @@ pub fn update_project(
     id: String,
     updates: ProjectUpdate,
 ) -> Result<Project, String> {
-    let mut projects = read_projects(&app);
+    let use_mise = settings::read_settings(&app).use_mise;
+    let mut outcome: Option<Result<Project, String>> = None;
+    update_projects(&app, |projects| {
+        outcome = Some(apply_project_update(projects, &id, updates, use_mise));
+    })?;
+    let updated = outcome.ok_or("Project not found")??;
+    let _ = crate::project_identity::ensure_project_identity(
+        &updated.path,
+        &updated.id,
+        updated.category.as_deref(),
+    );
+    Ok(updated)
+}
+
+fn apply_project_update(
+    projects: &mut [Project],
+    id: &str,
+    updates: ProjectUpdate,
+    use_mise: bool,
+) -> Result<Project, String> {
     if let Some(path) = updates.path.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
         let dir = std::path::Path::new(path);
         if !dir.join("project.godot").is_file() {
@@ -1427,7 +1572,6 @@ pub fn update_project(
         if project.godot_version != v {
             project.godot_version = v.clone();
             if !v.is_empty() {
-                let use_mise = settings::read_settings(&app).use_mise;
                 let _ = crate::godotenv::pin_version(&project.path, &v, use_mise);
             }
         }
@@ -1445,28 +1589,61 @@ pub fn update_project(
     if let Some(launch_arguments) = updates.launch_arguments {
         project.launch_arguments = launch_arguments;
     }
-    let updated = project.clone();
-    write_projects(&app, &projects)?;
-    let _ = crate::project_identity::ensure_project_identity(
-        &updated.path,
-        &updated.id,
-        updated.category.as_deref(),
-    );
-    Ok(updated)
+    Ok(project.clone())
 }
 
 pub fn reorder_projects(app: AppHandle, ordered_ids: Vec<String>) -> Result<(), String> {
-    let mut projects = read_projects(&app);
-    for (i, id) in ordered_ids.iter().enumerate() {
-        if let Some(p) = projects.iter_mut().find(|p| &p.id == id) {
-            p.sort_order = i as i64;
+    update_projects(&app, |projects| {
+        for (i, id) in ordered_ids.iter().enumerate() {
+            if let Some(p) = projects.iter_mut().find(|p| &p.id == id) {
+                p.sort_order = i as i64;
+            }
         }
-    }
-    write_projects(&app, &projects)
+    })
+    .map(|_| ())
 }
 
 pub(crate) fn split_launch_args(raw: &str) -> Vec<String> {
+    if cfg!(windows) {
+        return split_args_literal_backslash(raw);
+    }
     shlex::split(raw).unwrap_or_else(|| raw.split_whitespace().map(str::to_string).collect())
+}
+
+/// Splits on whitespace and groups quoted text, but treats `\` as a plain character so
+/// Windows paths like `C:\out\x.pck` survive.
+fn split_args_literal_backslash(raw: &str) -> Vec<String> {
+    let mut args = Vec::new();
+    let mut current = String::new();
+    let mut in_token = false;
+    let mut quote: Option<char> = None;
+    for c in raw.chars() {
+        match quote {
+            Some(q) if c == q => quote = None,
+            Some(_) => current.push(c),
+            None if c == '"' || c == '\'' => {
+                quote = Some(c);
+                in_token = true;
+            }
+            None if c.is_whitespace() => {
+                if in_token {
+                    args.push(std::mem::take(&mut current));
+                    in_token = false;
+                }
+            }
+            None => {
+                current.push(c);
+                in_token = true;
+            }
+        }
+    }
+    if quote.is_some() {
+        return raw.split_whitespace().map(str::to_string).collect();
+    }
+    if in_token {
+        args.push(current);
+    }
+    args
 }
 
 pub async fn open_project(
@@ -1485,9 +1662,8 @@ pub(crate) fn launch_project(
     console: Option<bool>,
     target: Option<String>,
 ) -> Result<(), String> {
-    let mut projects = read_projects(&app);
-    let project = projects
-        .iter_mut()
+    let project = read_projects(&app)
+        .into_iter()
         .find(|p| p.id == id)
         .ok_or("Project not found")?;
     if !Path::new(&project.path).join("project.godot").is_file() {
@@ -1532,6 +1708,11 @@ pub(crate) fn launch_project(
     let settings = settings::read_settings(&app);
     let use_console = console.unwrap_or(settings.launch_with_console);
     let exe = Path::new(&version.executable_path);
+    if !exe.exists() {
+        return Err(format!(
+            "Godot {project_version} is unavailable. Reconnect its drive or network share and try again."
+        ));
+    }
 
     let mut in_app_console = false;
     let launched = if use_console && settings.builtin_console {
@@ -1549,30 +1730,37 @@ pub(crate) fn launch_project(
     let pid_file = launched.pid_file.clone();
     let kill_tree = launched.kill_tree;
 
-    project.last_opened = Some(chrono::Utc::now().to_rfc3339());
+    // Track the process before touching the registry so a failed write can never leave Godot untracked.
     // A second editor on a project that is already tracked joins the running session.
-    let already_tracked = app
-        .try_state::<ActiveProcesses>()
-        .is_some_and(|state| state.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains_key(&id));
-    if !(already_tracked && project.session_started_at_ms.is_some()) {
-        project.session_started_at_ms = Some(epoch_ms() + SESSION_START_DELAY_MS);
-    }
-    write_projects(&app, &projects)?;
-    crate::time_stats::touch_activity(&app);
-
-    app.host().refresh_menus();
-
+    let mut already_tracked = false;
     if let Some(state) = app.try_state::<ActiveProcesses>() {
-        state.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(
+        let mut active = state.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let launched_at = active.get(&id).map(|t| t.launched_at).unwrap_or_else(std::time::SystemTime::now);
+        already_tracked = active.contains_key(&id);
+        active.insert(
             id.clone(),
             TrackedProcess {
                 handle: TrackedHandle::Child(launched.child),
                 kill_tree,
                 pid_revalidated: false,
-                launched_at: std::time::SystemTime::now(),
+                launched_at,
             },
         );
     }
+    let opened_at = chrono::Utc::now().to_rfc3339();
+    if let Err(error) = update_projects(&app, |projects| {
+        if let Some(entry) = projects.iter_mut().find(|p| p.id == id) {
+            entry.last_opened = Some(opened_at);
+            if !(already_tracked && entry.session_started_at_ms.is_some()) {
+                entry.session_started_at_ms = Some(epoch_ms() + SESSION_START_DELAY_MS);
+            }
+        }
+    }) {
+        eprintln!("Could not record the project launch: {error}");
+    }
+    crate::time_stats::touch_activity(&app);
+
+    app.host().refresh_menus();
 
     let _ = app.emit(
         "project:launched",
@@ -1612,11 +1800,7 @@ pub(crate) fn launch_project(
             adopt_terminal_pid(&app_clone, &watched, &file);
         }
 
-        wait_until_exited(&app_clone, &watched);
-
-        if reopen_when_closed {
-            app_clone.host().show_main_window();
-        }
+        wait_until_exited(&app_clone, &watched, reopen_when_closed);
     });
 
     Ok(())
@@ -1716,12 +1900,12 @@ fn exit_if_hidden_and_idle(app: &AppHandle) {
 /// Another editor still open on the project whose tracked editor just closed, if any.
 fn surviving_editor(app: &AppHandle, id: &str) -> Option<(Project, TrackedHandle)> {
     // Project > Reload Current Project starts the new editor as the old one shuts down, so it can
-    // appear in the process list a moment after the old process is gone. Give it a few seconds.
-    const ATTEMPTS: u32 = 8;
+    // appear in the process list a moment after the old process is gone. Give it a couple of seconds.
+    const ATTEMPTS: u32 = 5;
     let project = read_projects(app).into_iter().find(|p| p.id == id)?;
     for attempt in 0..ATTEMPTS {
         if attempt > 0 {
-            std::thread::sleep(std::time::Duration::from_millis(750));
+            std::thread::sleep(std::time::Duration::from_millis(500));
             crate::time_stats::touch_activity(app);
         }
         let Ok(running) = process::find_running_godot_processes() else {
@@ -1738,7 +1922,9 @@ fn surviving_editor(app: &AppHandle, id: &str) -> Option<(Project, TrackedHandle
     None
 }
 
-fn wait_until_exited(app: &AppHandle, id: &str) {
+/// Blocks until the tracked editor (and any editor that replaces it) is gone, then settles the
+/// session and, when asked, brings the main window back.
+fn wait_until_exited(app: &AppHandle, id: &str, reopen_when_closed: bool) {
     const POLL: std::time::Duration = std::time::Duration::from_millis(500);
     loop {
         crate::time_stats::touch_activity(app);
@@ -1779,7 +1965,7 @@ fn wait_until_exited(app: &AppHandle, id: &str) {
                     drop(active);
                     if let Some((project, handle)) = survivor {
                         // Replaces this entry and starts a watcher for the editor still open.
-                        retrack_stale_session(app, &project, handle);
+                        retrack_stale_session(app, &project, handle, reopen_when_closed);
                     }
                     return;
                 }
@@ -1793,6 +1979,9 @@ fn wait_until_exited(app: &AppHandle, id: &str) {
         if let Some(elapsed) = exited {
             settle_project_session(app, id, elapsed);
             let _ = app.emit("project:exited", serde_json::json!({ "id": id }));
+            if reopen_when_closed {
+                app.host().show_main_window();
+            }
             exit_if_hidden_and_idle(app);
             return;
         }
@@ -1914,10 +2103,19 @@ fn stop_project_blocking(app: AppHandle, id: String) -> Result<(), String> {
     };
 
     let elapsed = tracked.launched_at.elapsed().ok();
-    let kill_result = kill_tracked(&mut tracked);
+    if let Err(error) = kill_tracked(&mut tracked) {
+        // The editor is still running: keep tracking it unless a newer launch already took the slot.
+        state
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .entry(id.clone())
+            .or_insert(tracked);
+        return Err(error);
+    }
     settle_project_session(&app, &id, elapsed);
     let _ = app.emit("project:exited", serde_json::json!({ "id": id }));
-    kill_result
+    Ok(())
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
@@ -2218,50 +2416,26 @@ pub fn write_project_tags(
 ) -> Result<Project, String> {
     let godot_file = PathBuf::from(&path).join("project.godot");
     let content = fs::read_to_string(&godot_file).map_err(|e| e.to_string())?;
-    let mut lines: Vec<String> = content.lines().map(|l| l.to_string()).collect();
+    let quoted: Vec<String> = tags.iter().map(|t| godot_quote(t)).collect::<Result<_, _>>()?;
 
-    if tags.is_empty() {
-        lines.retain(|l| !l.trim().starts_with("config/tags="));
-    } else {
-        let tag_line = format!(
-            "config/tags=PackedStringArray({})",
-            tags.iter()
-                .map(|t| format!("\"{}\"", t))
-                .collect::<Vec<_>>()
-                .join(", ")
-        );
-
-        let mut found = false;
-        for line in lines.iter_mut() {
-            if line.trim().starts_with("config/tags=") {
-                *line = tag_line.clone();
-                found = true;
-                break;
-            }
+    let updated = edit_godot_lines(&content, |lines| {
+        if tags.is_empty() {
+            lines.retain(|l| !l.trim().starts_with("config/tags="));
+        } else {
+            let tag_line = format!("config/tags=PackedStringArray({})", quoted.join(", "));
+            set_application_key(lines, "config/tags", tag_line, false);
         }
+    });
+    write_godot_file(&godot_file, &updated)?;
 
-        if !found {
-            if let Some(idx) = lines.iter().position(|l| l.trim() == "[application]") {
-                lines.insert(idx + 1, tag_line.clone());
-            } else {
-                lines.push(String::new());
-                lines.push("[application]".to_string());
-                lines.push(tag_line.clone());
-            }
+    let mut outcome: Option<Project> = None;
+    update_projects(&app, |projects| {
+        if let Some(project) = projects.iter_mut().find(|p| p.id == id) {
+            project.tags = tags.clone();
+            outcome = Some(project.clone());
         }
-    }
-
-    fs::write(&godot_file, lines.join("\n")).map_err(|e| e.to_string())?;
-
-    let mut projects = read_projects(&app);
-    let project = projects
-        .iter_mut()
-        .find(|p| p.id == id)
-        .ok_or("Project not found")?;
-    project.tags = tags;
-    let updated = project.clone();
-    write_projects(&app, &projects)?;
-    Ok(updated)
+    })?;
+    outcome.ok_or_else(|| "Project not found".to_string())
 }
 
 pub(crate) fn resolve_project_tags(project_path: &str) -> Vec<String> {
@@ -2277,18 +2451,7 @@ pub(crate) fn resolve_project_tags(project_path: &str) -> Vec<String> {
                 .strip_prefix("PackedStringArray(")
                 .and_then(|s| s.strip_suffix(')'))
             {
-                let tags: Vec<String> = inner
-                    .split(',')
-                    .filter_map(|t| {
-                        let t = t.trim().trim_matches('"');
-                        if t.is_empty() {
-                            None
-                        } else {
-                            Some(t.to_string())
-                        }
-                    })
-                    .collect();
-                return tags;
+                return parse_quoted_list(inner).into_iter().filter(|t| !t.is_empty()).collect();
             }
         }
     }
@@ -2336,30 +2499,30 @@ pub async fn import_project_stats(app: AppHandle, path: String) -> Result<usize,
     let Some(stats) = stats else {
         return Err("Couldn't read the stats backup file".into());
     };
-    let mut projects = read_projects(&app);
     let mut imported = 0usize;
     let mut restored: Vec<(
         String,
         Vec<crate::time_stats::SessionRecord>,
         std::collections::BTreeMap<String, u64>,
     )> = Vec::new();
-    for s in &stats.projects {
-        let idx = projects
-            .iter()
-            .position(|p| p.id == s.id)
-            .or_else(|| projects.iter().position(|p| same_path(&p.path, &s.path)));
-        if let Some(idx) = idx {
-            projects[idx].total_time_seconds = s.total_time_seconds;
-            restored.push((
-                projects[idx].id.clone(),
-                s.sessions.clone(),
-                s.daily.clone(),
-            ));
-            imported += 1;
+    update_projects(&app, |projects| {
+        for s in &stats.projects {
+            let idx = projects
+                .iter()
+                .position(|p| p.id == s.id)
+                .or_else(|| projects.iter().position(|p| same_path(&p.path, &s.path)));
+            if let Some(idx) = idx {
+                projects[idx].total_time_seconds = s.total_time_seconds;
+                restored.push((
+                    projects[idx].id.clone(),
+                    s.sessions.clone(),
+                    s.daily.clone(),
+                ));
+                imported += 1;
+            }
         }
-    }
+    })?;
     if imported > 0 {
-        write_projects(&app, &projects)?;
         crate::time_stats::replace_project_stats(&app, restored);
     }
     Ok(imported)
@@ -2371,9 +2534,10 @@ pub(crate) fn resolve_project_name(project_path: &str) -> Option<String> {
     for line in content.lines() {
         let line = line.trim();
         if let Some(rest) = line.strip_prefix("config/name=") {
-            let cleaned = rest.trim().trim_matches('"');
+            let rest = rest.trim();
+            let cleaned = parse_quoted_list(rest).into_iter().next().unwrap_or_else(|| rest.trim_matches('"').to_string());
             if !cleaned.is_empty() {
-                return Some(cleaned.to_string());
+                return Some(cleaned);
             }
             break;
         }
@@ -2679,13 +2843,23 @@ pub async fn get_project_file_tree(path: String) -> Result<Vec<ProjectFileEntry>
         let mut entries = Vec::new();
         let skip = [".git", "node_modules", ".import", ".godot"];
 
-        fn walk(dir: &Path, base: &Path, entries: &mut Vec<ProjectFileEntry>, skip: &[&str]) {
+        const MAX_DEPTH: usize = 40;
+
+        fn walk(dir: &Path, base: &Path, entries: &mut Vec<ProjectFileEntry>, skip: &[&str], depth: usize) {
+            if depth > MAX_DEPTH {
+                return;
+            }
             let read = match fs::read_dir(dir) {
                 Ok(r) => r,
                 Err(_) => return,
             };
 
             for entry in read.flatten() {
+                // Links and junctions can loop back to an ancestor, so they are not followed.
+                let Ok(file_type) = entry.file_type() else { continue };
+                if file_type.is_symlink() {
+                    continue;
+                }
                 let path = entry.path();
                 let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
 
@@ -2696,14 +2870,14 @@ pub async fn get_project_file_tree(path: String) -> Result<Vec<ProjectFileEntry>
                 let rel = path.strip_prefix(base).unwrap_or(&path);
                 let rel_str = rel.to_string_lossy().replace('\\', "/");
 
-                if path.is_dir() {
+                if file_type.is_dir() {
                     entries.push(ProjectFileEntry {
                         path: format!("{}/", rel_str),
                         is_dir: true,
                         size: 0,
                     });
-                    walk(&path, base, entries, skip);
-                } else if path.is_file() {
+                    walk(&path, base, entries, skip, depth + 1);
+                } else if file_type.is_file() {
                     let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
                     entries.push(ProjectFileEntry {
                         path: rel_str,
@@ -2714,7 +2888,7 @@ pub async fn get_project_file_tree(path: String) -> Result<Vec<ProjectFileEntry>
             }
         }
 
-        walk(&dir, &dir, &mut entries, &skip);
+        walk(&dir, &dir, &mut entries, &skip, 0);
         Ok(entries)
     })
     .await
@@ -2756,6 +2930,48 @@ mod launch_arg_tests {
     }
 
     #[test]
+    fn windows_style_splitter_keeps_backslashes() {
+        assert_eq!(
+            super::split_args_literal_backslash(r#"--write-movie C:\out\x.avi --path "D:\My Game\p""#),
+            vec![
+                "--write-movie".to_string(),
+                r"C:\out\x.avi".to_string(),
+                "--path".to_string(),
+                r"D:\My Game\p".to_string()
+            ]
+        );
+    }
+
+    #[test]
+    fn godot_quote_escapes_and_rejects_control_chars() {
+        assert_eq!(super::godot_quote(r#"a"b\c"#).unwrap(), r#""a\"b\\c""#);
+        assert!(super::godot_quote("a\nb").is_err());
+        assert_eq!(super::parse_quoted_list(r#""a\"b\\c", "d""#), vec![r#"a"b\c"#.to_string(), "d".to_string()]);
+    }
+
+    #[test]
+    fn godot_edit_keeps_crlf_and_trailing_newline() {
+        let text = "[application]\r\nconfig/name=\"x\"\r\n";
+        let out = super::edit_godot_lines(text, |lines| {
+            super::set_application_key(lines, "config/name", "config/name=\"y\"".into(), true)
+        });
+        assert_eq!(out, "[application]\r\nconfig/name=\"y\"\r\n");
+    }
+
+    #[test]
+    fn folder_names_cannot_escape() {
+        assert_eq!(super::apply_naming_convention("..\\x", "none"), ".._x");
+        assert_eq!(super::apply_naming_convention("a/b", "none"), "a_b");
+        assert_eq!(super::apply_naming_convention("..", "none"), "");
+    }
+
+    #[test]
+    fn root_contains_everything() {
+        assert!(super::path_is_within("/a/b", "/"));
+        assert!(!super::path_is_within("/ab", "/a"));
+    }
+
+    #[test]
     fn unbalanced_quotes_fall_back_to_whitespace() {
         // shlex returns None on an unterminated quote; we must not drop the args.
         assert_eq!(
@@ -2768,6 +2984,15 @@ mod launch_arg_tests {
 #[cfg(test)]
 mod path_environment_tests {
     use super::*;
+
+    #[test]
+    fn naming_conventions_keep_non_ascii_letters() {
+        assert_eq!(apply_naming_convention("Café Run", "kebab-case"), "café-run");
+        assert_eq!(apply_naming_convention("Café Run", "snake_case"), "café_run");
+        assert_eq!(apply_naming_convention("Café Run", "PascalCase"), "CaféRun");
+        assert_eq!(apply_naming_convention("日本 Game", "kebab-case"), "日本-game");
+    }
+
 
     #[test]
     fn projects_in_long_non_ascii_paths_with_spaces_work() {

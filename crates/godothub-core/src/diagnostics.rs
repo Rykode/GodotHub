@@ -9,6 +9,9 @@ pub const OLD_LOG_FILE: &str = "godothub.old.log";
 const MAX_BYTES: u64 = 512 * 1024;
 const MAX_ENTRY_CHARS: usize = 4000;
 const MAX_PENDING: usize = 50;
+/// The same line repeated within this window is a burst (a retry loop) and is logged once.
+const DUPLICATE_WINDOW: std::time::Duration = std::time::Duration::from_secs(30);
+static APPEND_LOCK: Mutex<()> = Mutex::new(());
 
 #[derive(Default)]
 struct Log {
@@ -17,6 +20,7 @@ struct Log {
     projects: Vec<String>,
     pending: Vec<String>,
     last: Option<String>,
+    last_at: Option<std::time::Instant>,
     crash: Option<godothub_launcher::Crash>,
 }
 
@@ -73,10 +77,13 @@ pub fn record(source: &str, message: &str) {
     let entry = format!("[{source}] {}", text.replace("\r\n", "\n").replace('\n', "\n    "));
     {
         let mut log = lock();
-        if log.last.as_deref() == Some(entry.as_str()) {
+        let repeated = log.last.as_deref() == Some(entry.as_str())
+            && log.last_at.is_some_and(|at| at.elapsed() < DUPLICATE_WINDOW);
+        if repeated {
             return;
         }
         log.last = Some(entry.clone());
+        log.last_at = Some(std::time::Instant::now());
     }
     let line = format!("{} {entry}\n", chrono::Local::now().format("%Y-%m-%d %H:%M:%S"));
     match dir {
@@ -91,6 +98,8 @@ pub fn record(source: &str, message: &str) {
 }
 
 fn append(dir: &Path, line: &str) {
+    // Size check, rotation and write happen as one step, or two threads can rotate twice.
+    let _guard = APPEND_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let path = dir.join(LOG_FILE);
     let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
     if size > 0 && size + line.len() as u64 > MAX_BYTES {
@@ -136,7 +145,7 @@ pub fn install_panic_hook() {
 
 pub fn describe_crash(crash: &godothub_launcher::Crash) -> String {
     let code = if crash.code < 0 || crash.code > 0xFFFF { format!("{:#010X}", crash.code as u32) } else { crash.code.to_string() };
-    let mut text = format!("GodotHub {} closed unexpectedly (exit code {code})", crash.version);
+    let mut text = format!("GOLEM {} closed unexpectedly (exit code {code})", crash.version);
     if let Some(previous) = &crash.rolled_back_to {
         text.push_str(&format!("; the launcher went back to {previous}"));
     }
@@ -313,9 +322,9 @@ mod tests {
     #[test]
     fn crash_codes_read_like_windows_status_codes() {
         let crash = godothub_launcher::Crash { version: "1.6.0".into(), code: -1073741819, rolled_back_to: Some("1.5.9".into()) };
-        assert_eq!(describe_crash(&crash), "GodotHub 1.6.0 closed unexpectedly (exit code 0xC0000005); the launcher went back to 1.5.9");
+        assert_eq!(describe_crash(&crash), "GOLEM 1.6.0 closed unexpectedly (exit code 0xC0000005); the launcher went back to 1.5.9");
         let crash = godothub_launcher::Crash { version: "1.6.0".into(), code: 70, rolled_back_to: None };
-        assert_eq!(describe_crash(&crash), "GodotHub 1.6.0 closed unexpectedly (exit code 70)");
+        assert_eq!(describe_crash(&crash), "GOLEM 1.6.0 closed unexpectedly (exit code 70)");
     }
 
     #[test]

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -80,6 +81,7 @@ class _ProjectCardState extends ConsumerState<ProjectCard> {
   bool _cover = false;
   bool _tagsExpanded = false;
   int? _editingTag;
+  String? _editingTagName;
   bool _addingTag = false;
   bool _savingTags = false;
   String? _tagError;
@@ -125,6 +127,20 @@ class _ProjectCardState extends ConsumerState<ProjectCard> {
   }
 
   Project get _project => widget.project;
+
+  @override
+  void didUpdateWidget(ProjectCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final editing = _editingTag;
+    if (editing != null && !listEquals(oldWidget.project.tags, widget.project.tags)) {
+      final tags = widget.project.tags;
+      if (editing >= tags.length || tags[editing] != _editingTagName) {
+        _editingTag = null;
+        _editTag.clear();
+        _tagError = null;
+      }
+    }
+  }
 
   InstalledGodotVersion? get _version {
     for (final v in widget.installedVersions) {
@@ -193,7 +209,7 @@ class _ProjectCardState extends ConsumerState<ProjectCard> {
   }
 
   void _removeTag(int index) {
-    if (_savingTags) return;
+    if (_savingTags || index >= _project.tags.length) return;
     final next = [
       for (var i = 0; i < _project.tags.length; i++)
         if (i != index) _project.tags[i],
@@ -209,10 +225,12 @@ class _ProjectCardState extends ConsumerState<ProjectCard> {
   }
 
   void _startRename(int index) {
+    if (index >= _project.tags.length) return;
     setState(() {
       _editingTag = index;
       _tagError = null;
     });
+    _editingTagName = _project.tags[index];
     _editTag.text = _project.tags[index];
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _editNode.requestFocus();
@@ -226,7 +244,7 @@ class _ProjectCardState extends ConsumerState<ProjectCard> {
   });
 
   void _handleRename(int index) {
-    if (_editingTag != index) return;
+    if (_editingTag != index || index >= _project.tags.length) return;
     final trimmed = _editTag.text.trim();
     final current = _project.tags[index];
     if (trimmed.isEmpty || trimmed == current || _savingTags) {
@@ -248,13 +266,26 @@ class _ProjectCardState extends ConsumerState<ProjectCard> {
   }
 
   bool _primaryDown = false;
+  Offset? _downAt;
+  bool _moved = false;
 
-  void _onPointerDown(PointerDownEvent event) => _primaryDown = event.buttons == kPrimaryButton;
+  void _onPointerDown(PointerDownEvent event) {
+    _primaryDown = event.buttons == kPrimaryButton;
+    _downAt = event.position;
+    _moved = false;
+  }
+
+  // Letting go after a drag (reordering the cards) is not a click.
+  void _onPointerMove(PointerMoveEvent event) {
+    final down = _downAt;
+    if (down != null && (event.position - down).distance > kTouchSlop) _moved = true;
+  }
 
   void _onPointerUp(PointerUpEvent event) {
     if (!mounted) return;
-    final primary = _primaryDown;
+    final primary = _primaryDown && !_moved;
     _primaryDown = false;
+    _downAt = null;
     if (!primary) return;
     if (ghHitsControl(event.position, event.viewId, context.findRenderObject())) return;
     final modifiers = SelectModifiers.current();
@@ -446,7 +477,9 @@ class _ProjectCardState extends ConsumerState<ProjectCard> {
     ];
     final categoryChip = [if (widget.categories.isNotEmpty && cb.onCategoryChange != null) _categoryDropdown(context, theme)];
     final openButton = GhOpenButton(
-      label: project.missing ? tr.project_missing_badge : (versionInstalled ? tr.open_project : tr.no_version_selected),
+      label: project.missing
+          ? tr.project_missing_badge
+          : (!versionInstalled && project.godotVersion.isNotEmpty ? ghTr('version_not_installed', args: {'version': project.godotVersion}) : tr.open_project),
       disabled: !canOpen,
       onOpen: (console) => launchProject(project, console),
       consoleSupported: version?.supportsConsole ?? false,
@@ -685,7 +718,9 @@ class _ProjectCardState extends ConsumerState<ProjectCard> {
         onFocusChange: (value) => setState(() => _focusWithin = value),
         child: Listener(
           onPointerDown: _onPointerDown,
+          onPointerMove: _onPointerMove,
           onPointerUp: _onPointerUp,
+          onPointerCancel: (_) => _primaryDown = false,
           child: Semantics(container: true, child: card),
         ),
       ),
@@ -1323,9 +1358,11 @@ class _ProjectCardState extends ConsumerState<ProjectCard> {
 
   Widget _versionDropdown(BuildContext context, GhTheme theme, InstalledGodotVersion? version) {
     final tr = context.tr.common;
+    final install = installRequiredItem(_project, version);
     return GhDropdown(
       align: GhSide.left,
       items: [
+        ?install,
         for (final v in widget.installedVersions)
           GhMenuItem(
             id: v.tag,
@@ -1363,7 +1400,13 @@ class _ProjectCardState extends ConsumerState<ProjectCard> {
                 ),
               ),
           ] else
-            Flexible(child: Text(tr.no_version_selected, maxLines: 1, overflow: TextOverflow.ellipsis)),
+            Flexible(
+              child: Text(
+                _project.godotVersion.isNotEmpty ? _project.godotVersion : tr.no_version_selected,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
           _chevron(theme, open),
         ]),
       ),

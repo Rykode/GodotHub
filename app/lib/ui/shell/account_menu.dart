@@ -78,13 +78,15 @@ class _GhAccountMenuState extends State<GhAccountMenu> {
       label: widget.reportBugLabel ?? context.tr.common.report_a_bug,
       icon: GhIcons.bug,
       danger: true,
-      onSelected: widget.onReportBug ?? () {},
+      disabled: widget.onReportBug == null,
+      onSelected: widget.onReportBug,
     ),
     GhMenuItem(
       id: 'support',
       label: widget.supportLabel ?? context.tr.common.support,
       icon: GhIcons.heart,
-      onSelected: widget.onSupport ?? () {},
+      disabled: widget.onSupport == null,
+      onSelected: widget.onSupport,
     ),
   ];
 

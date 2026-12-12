@@ -9,5 +9,6 @@
   "added": "Added",
   "fixed": "Fixed",
   "improved": "Improved",
-  "changelog_load_failed": "Couldn't load the changelog"
+  "changelog_load_failed": "Couldn't load the changelog",
+  "migration_title": "Moved to Flutter"
 }

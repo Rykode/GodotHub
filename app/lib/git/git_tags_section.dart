@@ -9,6 +9,7 @@ import '../ui/core/tooltip.dart';
 import '../ui/feedback/confirm_dialog.dart';
 import '../ui/feedback/toast.dart';
 import '../ui/reusables/card_kit.dart';
+import '../ui/reusables/state_panel.dart';
 import 'git_actions.dart';
 import 'git_controller.dart';
 import 'git_section.dart';
@@ -249,7 +250,9 @@ class _GitTagsSectionState extends State<GitTagsSection> {
                 onPressed: noCommits ? null : () => setState(() => _creating = true),
               ),
             if (noCommits) _hint(theme, gitTr('tag_no_commits')),
-            if (_git.tags.isEmpty && !_git.tagsLoading && !noCommits)
+            if (_git.tags.isEmpty && _git.tagsError && !_git.tagsLoading)
+              GhStatePanel.error(title: ghTr('app_error_title'), compact: true, onRetry: _git.retryRefs)
+            else if (_git.tags.isEmpty && !_git.tagsLoading && !noCommits)
               _hint(theme, ghTr('common:no_tags'))
             else
               for (final tag in _git.tags) _row(theme, tag),

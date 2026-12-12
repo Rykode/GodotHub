@@ -19,6 +19,7 @@ class OpenTodosSnapshot {
 final ValueNotifier<OpenTodosSnapshot> _store = ValueNotifier(OpenTodosSnapshot(todos: const [], loaded: false));
 Future<void>? _inflight;
 bool _rerun = false;
+int _epoch = 0;
 String? _pendingFocusProjectId;
 
 ValueListenable<OpenTodosSnapshot> get openTodos => _store;
@@ -33,8 +34,10 @@ Future<void> refreshOpenTodos() {
     return current;
   }
 
+  final epoch = _epoch;
   final future = Future<List<OpenTodo>>.sync(ProjectTodosApi.open)
       .then((todos) {
+        if (epoch != _epoch) return;
         _store.value = OpenTodosSnapshot(todos: todos, loaded: true);
       })
       .catchError((Object _) {})
@@ -52,6 +55,7 @@ Future<void> refreshOpenTodos() {
 }
 
 void clearOpenTodos() {
+  _epoch++;
   _store.value = OpenTodosSnapshot(todos: const [], loaded: false);
 }
 

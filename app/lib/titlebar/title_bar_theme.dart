@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../design/design.dart';
 import '../ui/core/interaction.dart';
+import '../ui/core/tooltip.dart';
 
 class TitleBarTokens {
   const TitleBarTokens({
@@ -68,6 +69,10 @@ class TitleBarTokens {
   final double cornerRadius;
   final double fontScale;
   final GhTheme? gh;
+
+  Color get mintText => gh?.mintText ?? mint;
+  Color get amberText => gh?.amberText ?? amber;
+  Color get dangerText => gh?.dangerText ?? danger;
 
   Color mutedText([double alpha = 1]) => gh?.mutedText(alpha) ?? muted.withValues(alpha: alpha);
 
@@ -156,6 +161,7 @@ class _TitleBarButtonState extends State<TitleBarButton> {
   @override
   Widget build(BuildContext context) {
     final enabled = widget.onPressed != null;
+    final radius = widget.borderRadius ?? BorderRadius.circular(TitleBarTokens.of(context).itemRadius);
     Widget result = FocusableActionDetector(
       enabled: enabled,
       mouseCursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
@@ -176,18 +182,23 @@ class _TitleBarButtonState extends State<TitleBarButton> {
           enabled: enabled,
           ripple: widget.ripple,
           press: widget.press,
-          borderRadius: widget.borderRadius ?? BorderRadius.circular(TitleBarTokens.of(context).itemRadius),
+          borderRadius: radius,
           pulse: _pulse,
-          child: widget.semanticLabel == null
-              ? widget.builder(context, enabled && (_hovered || _focused))
-              : ExcludeSemantics(child: widget.builder(context, enabled && (_hovered || _focused))),
+          child: GhFocusRing(
+            visible: _focused && enabled,
+            style: GhFocusStyle.outline,
+            borderRadius: radius,
+            child: widget.semanticLabel == null
+                ? widget.builder(context, enabled && _hovered)
+                : ExcludeSemantics(child: widget.builder(context, enabled && _hovered)),
+          ),
         ),
       ),
     );
     result = Semantics(button: true, enabled: enabled, label: widget.semanticLabel, expanded: widget.expanded, child: result);
     final tooltip = widget.tooltip;
     if (tooltip != null && tooltip.isNotEmpty) {
-      result = Tooltip(message: tooltip, excludeFromSemantics: true, child: result);
+      result = GhTooltip(message: tooltip, child: result);
     }
     return result;
   }

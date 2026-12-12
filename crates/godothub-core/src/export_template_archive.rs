@@ -127,6 +127,9 @@ struct HttpArchive {
     client: reqwest::Client,
     runtime: tokio::runtime::Handle,
     url: String,
+    /// The URL the user asked for. `url` is where it redirected to, which can be a signed link that
+    /// expires during a long download; on a failed block the original is resolved again.
+    origin_url: String,
     length: u64,
     position: u64,
     tail_start: u64,
@@ -149,7 +152,8 @@ impl HttpArchive {
         }
         let client = reqwest::Client::builder()
             .user_agent("godot-hub")
-            .timeout(Duration::from_secs(30))
+            .connect_timeout(Duration::from_secs(15))
+            .read_timeout(Duration::from_secs(30))
             .build()
             .map_err(|e| e.to_string())?;
         let (start, length, tail, validator, resolved_url) = runtime.block_on(async {
@@ -196,6 +200,7 @@ impl HttpArchive {
             client,
             runtime,
             url: resolved_url,
+            origin_url: url.to_string(),
             length,
             position: 0,
             tail_start: start,
@@ -207,6 +212,31 @@ impl HttpArchive {
             validator,
         })
     }
+}
+
+async fn fetch_block(
+    client: &reqwest::Client,
+    url: &str,
+    validator: Option<&str>,
+    length: u64,
+    start: u64,
+    end: u64,
+) -> io::Result<(Vec<u8>, String)> {
+    let mut request = client.get(url)
+        .header(reqwest::header::RANGE, format!("bytes={start}-{end}"))
+        .header(reqwest::header::ACCEPT_ENCODING, "identity");
+    if let Some(validator) = validator { request = request.header(reqwest::header::IF_RANGE, validator); }
+    let response = request.send().await.map_err(io::Error::other)?;
+    let range = response.headers().get(reqwest::header::CONTENT_RANGE).and_then(|h| h.to_str().ok());
+    if response.status() != reqwest::StatusCode::PARTIAL_CONTENT
+        || range.and_then(parse_content_range_start) != Some(start)
+        || range.and_then(parse_content_range_total) != Some(length) {
+        return Err(io::Error::other("The template archive changed or could not be downloaded partially. Try again."));
+    }
+    let final_url = response.url().to_string();
+    let bytes = response.bytes().await.map_err(io::Error::other)?.to_vec();
+    if bytes.len() as u64 != end - start + 1 { return Err(io::Error::other("Incomplete template download")); }
+    Ok((bytes, final_url))
 }
 
 impl Read for HttpArchive {
@@ -236,22 +266,24 @@ impl Read for HttpArchive {
             let end = (start + block_size - 1)
                 .min(self.length - 1)
                 .min(payload_end.unwrap_or(self.length - 1));
-            self.block = self.runtime.block_on(async {
-                let mut request = self.client.get(&self.url)
-                    .header(reqwest::header::RANGE, format!("bytes={start}-{end}"))
-                    .header(reqwest::header::ACCEPT_ENCODING, "identity");
-                if let Some(validator) = &self.validator { request = request.header(reqwest::header::IF_RANGE, validator); }
-                let response = request.send().await.map_err(io::Error::other)?;
-                let range = response.headers().get(reqwest::header::CONTENT_RANGE).and_then(|h| h.to_str().ok());
-                if response.status() != reqwest::StatusCode::PARTIAL_CONTENT
-                    || range.and_then(parse_content_range_start) != Some(start)
-                    || range.and_then(parse_content_range_total) != Some(self.length) {
-                    return Err(io::Error::other("The template archive changed or could not be downloaded partially. Try again."));
+            let first = self.runtime.block_on(fetch_block(
+                &self.client, &self.url, self.validator.as_deref(), self.length, start, end,
+            ));
+            let (bytes, final_url) = match first {
+                Ok(done) => done,
+                Err(error) if self.url != self.origin_url => {
+                    // The redirect target may have expired; start again from the address the user gave.
+                    match self.runtime.block_on(fetch_block(
+                        &self.client, &self.origin_url, self.validator.as_deref(), self.length, start, end,
+                    )) {
+                        Ok(done) => done,
+                        Err(_) => return Err(error),
+                    }
                 }
-                let bytes = response.bytes().await.map_err(io::Error::other)?.to_vec();
-                if bytes.len() as u64 != end - start + 1 { return Err(io::Error::other("Incomplete template download")); }
-                Ok(bytes)
-            })?;
+                Err(error) => return Err(error),
+            };
+            self.url = final_url;
+            self.block = bytes;
             self.block_start = start;
         }
         let (data, start) = if in_tail {

@@ -358,7 +358,11 @@ pub fn start_version_watchers(app: AppHandle, dirs: Vec<PathBuf>, depth: u32, de
     }
 }
 
+static RESTART_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 pub fn restart_watchers(app: AppHandle) -> Result<(), String> {
+    // Two interleaved restarts could each clear and then start a full set, leaving duplicates.
+    let _serial = RESTART_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some(state) = app.try_state::<ActiveWatchers>() {
         state.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
     }

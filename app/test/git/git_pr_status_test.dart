@@ -258,7 +258,7 @@ void main() {
       GitSidebar.lastTab = GitTab.branches;
       final repo = repoWithPrs();
       await pump(tester, repo);
-      await tester.tap(find.byKey(const ValueKey('feature')));
+      await tester.tap(find.descendant(of: find.byKey(const ValueKey('feature')), matching: find.text('feature')));
       await base.settle(tester, 20);
       expect(repo.calls, contains('switch:feature'));
       expect(find.descendant(of: prChip, matching: find.text('#12')), findsWidgets);
@@ -484,7 +484,7 @@ void main() {
       repo.prGates['main'] = Completer();
       await pump(tester, repo);
       // main's lookup is hanging; switch to feature, whose chip comes from its own lookup
-      await tester.tap(find.byKey(const ValueKey('feature')));
+      await tester.tap(find.descendant(of: find.byKey(const ValueKey('feature')), matching: find.text('feature')));
       await base.settle(tester, 20);
       repo.prGates['main']!.complete();
       await base.settle(tester, 5);

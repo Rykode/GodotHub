@@ -4,15 +4,20 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api/opener.dart';
 import '../design/design.dart';
+import '../logic/blame.dart';
 import '../logic/git_graph.dart';
 import '../src/rust/api/types.dart';
+import '../ui/core/button.dart';
 import '../ui/core/i18n.dart';
 import '../ui/core/interaction.dart';
 import '../ui/core/tooltip.dart';
 import '../ui/core/ui_settings.dart';
 import '../ui/feedback/toast.dart';
 import '../ui/overlays/context_menu.dart';
+import '../ui/overlays/dropdown.dart';
 import '../ui/overlays/menu.dart';
+import 'blame_gutter.dart' show blameAgeText;
+import 'git_actions.dart' show gitShortError;
 import 'ref_chips.dart';
 
 class RowGraphPainter extends CustomPainter {
@@ -169,13 +174,14 @@ class _CommitGraphState extends State<CommitGraph> {
     final open = widget.onOpenDetails;
     final clickable = open != null || url != null;
     final rowHeight = rowH * theme.fontScale.clamp(1.0, 1.5);
-    final meta = [c.author, c.date].where((part) => part.isNotEmpty).join(' · ');
+    final date = _date(c.date);
+    final meta = [c.author, date].where((part) => part.isNotEmpty).join(' · ');
     final rtl = Directionality.of(context) == TextDirection.rtl;
     void activate() {
       if (open != null) {
         open(c.hash);
       } else {
-        OpenerApi.openUrl(url!).catchError((Object error) => ghToasts.pushToast(GhToastType.error, '$error'));
+        OpenerApi.openUrl(url!).catchError((Object error) => ghToasts.pushToast(GhToastType.error, gitShortError(error)));
       }
     }
 
@@ -185,83 +191,107 @@ class _CommitGraphState extends State<CommitGraph> {
       enabled: menu != null,
       compact: true,
       items: () => menu!(c),
-      child: GhTooltip(
-        content: _card(theme, row),
-        side: GhSide.left,
-        maxWidth: 320,
-        delay: const Duration(milliseconds: 120),
-        child: GhPressable(
-          onPressed: !clickable ? null : activate,
-          disabledOpacity: null,
-          cursor: clickable ? SystemMouseCursors.click : SystemMouseCursors.basic,
-          borderRadius: BorderRadius.circular(theme.radiusMd),
-          excludeChildSemantics: true,
-          semanticLabel: [c.message, c.author, c.date, shortHash(c.hash)].where((part) => part.isNotEmpty).join(', '),
-          builder: (context, states) => GhAnimatedBox(
-            height: rowHeight,
-            color: states.highlighted && clickable ? theme.raised.withValues(alpha: 0.6) : theme.raised.withValues(alpha: 0),
-            borderRadius: BorderRadius.circular(theme.radiusMd),
-            padding: EdgeInsetsDirectional.only(end: theme.space(2)),
-            child: Row(
-              spacing: theme.space(1.5),
-              children: [
-                ClipRect(
-                  child: CustomPaint(
-                    size: Size(graphWidth, rowHeight),
-                    painter: RowGraphPainter(
-                      row: row,
-                      surface: theme.surface,
-                      height: rowHeight,
-                      highlighted: states.highlighted,
-                      rtl: rtl,
-                    ),
-                  ),
-                ),
-                Text(
-                  shortHash(c.hash),
-                  style: theme.text(size: GhTextSize.x3s, weight: GhWeight.semibold, mono: true, color: theme.accentBright),
-                ),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    mainAxisSize: MainAxisSize.min,
+      child: Row(
+        children: [
+          Expanded(
+            child: GhTooltip(
+              content: _card(theme, row),
+              side: GhSide.left,
+              maxWidth: 320,
+              delay: const Duration(milliseconds: 120),
+              child: GhPressable(
+                onPressed: !clickable ? null : activate,
+                disabledOpacity: null,
+                cursor: clickable ? SystemMouseCursors.click : SystemMouseCursors.basic,
+                borderRadius: BorderRadius.circular(theme.radiusMd),
+                excludeChildSemantics: true,
+                semanticLabel: [c.message, c.author, date, shortHash(c.hash)].where((part) => part.isNotEmpty).join(', '),
+                builder: (context, states) => GhAnimatedBox(
+                  height: rowHeight,
+                  color: states.highlighted && clickable ? theme.raised.withValues(alpha: 0.6) : theme.raised.withValues(alpha: 0),
+                  borderRadius: BorderRadius.circular(theme.radiusMd),
+                  padding: EdgeInsetsDirectional.only(end: theme.space(2)),
+                  child: Row(
+                    spacing: theme.space(1.5),
                     children: [
-                      if (widget.refs?[c.hash] case final labels? when labels.isNotEmpty)
-                        LayoutBuilder(
-                          builder: (context, box) => Row(
-                            spacing: theme.space(1.5),
-                            children: [
-                              ConstrainedBox(
-                                constraints: BoxConstraints(maxWidth: box.maxWidth * 0.6),
-                                child: RefChips(refs: labels, visible: box.maxWidth < 260 ? 1 : refChipsVisible),
-                              ),
-                              Expanded(child: _message(theme, c)),
-                            ],
-                          ),
-                        )
-                      else
-                        _message(theme, c),
-                      if (meta.isNotEmpty)
-                        Padding(
-                          padding: EdgeInsets.only(top: theme.space(0.5)),
-                          child: Text(
-                            meta,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.text(size: GhTextSize.x3s, color: theme.muted),
+                      ClipRect(
+                        child: CustomPaint(
+                          size: Size(graphWidth, rowHeight),
+                          painter: RowGraphPainter(
+                            row: row,
+                            surface: theme.surface,
+                            height: rowHeight,
+                            highlighted: states.highlighted,
+                            rtl: rtl,
                           ),
                         ),
+                      ),
+                      Text(
+                        shortHash(c.hash),
+                        style: theme.text(size: GhTextSize.x3s, weight: GhWeight.semibold, mono: true, color: theme.accentBright),
+                      ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (widget.refs?[c.hash] case final labels? when labels.isNotEmpty)
+                              LayoutBuilder(
+                                builder: (context, box) => Row(
+                                  spacing: theme.space(1.5),
+                                  children: [
+                                    ConstrainedBox(
+                                      constraints: BoxConstraints(maxWidth: box.maxWidth * 0.6),
+                                      child: RefChips(refs: labels, visible: box.maxWidth < 260 ? 1 : refChipsVisible),
+                                    ),
+                                    Expanded(child: _message(theme, c)),
+                                  ],
+                                ),
+                              )
+                            else
+                              _message(theme, c),
+                            if (meta.isNotEmpty)
+                              Padding(
+                                padding: EdgeInsets.only(top: theme.space(0.5)),
+                                child: Text(
+                                  meta,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.text(size: GhTextSize.x3s, color: theme.muted),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      if (widget.trailing != null) widget.trailing!(c),
                     ],
                   ),
                 ),
-                if (widget.trailing != null) widget.trailing!(c),
-              ],
+              ),
             ),
           ),
-        ),
+          // The same menu as a right-click, reachable by keyboard and without a secondary button.
+          if (menu != null)
+            GhDropdown(
+              items: menu(c),
+              trigger: (context, open, toggle) => GhIconButton(
+                key: ValueKey('commit-more-${c.hash}'),
+                icon: GhIcons.more,
+                tooltip: ghTr('project_more_aria'),
+                onPressed: toggle,
+                padding: 1,
+              ),
+            ),
+        ],
       ),
     );
+  }
+
+  /// git's `%ar` is English; shown in the app's language when it can be read.
+  String _date(String text) {
+    final age = parseGitAge(text);
+    return age == null ? text : blameAgeText(age);
   }
 
   Widget _message(GhTheme theme, GitLogEntry c) => Text(
@@ -303,7 +333,7 @@ class _CommitGraphState extends State<CommitGraph> {
           style: theme.text(size: GhTextSize.xs, weight: GhWeight.semibold, lineHeight: 1.4),
         ),
         if (c.author.isNotEmpty) meta(GhIcons.user, c.author),
-        if (c.date.isNotEmpty) meta(GhIcons.clock, c.date),
+        if (c.date.isNotEmpty) meta(GhIcons.clock, _date(c.date)),
         Row(
           mainAxisSize: MainAxisSize.min,
           spacing: theme.space(1.5),

@@ -23,7 +23,10 @@ void main() {
     };
     rust.on(_batch, ({required List<String> paths}) async {
       requests.add(paths);
-      return {for (final path in paths) if (server[path] != null) path: server[path]!};
+      return {
+        for (final path in paths)
+          if (server[path] != null) path: server[path]!,
+      };
     });
   });
 
@@ -74,9 +77,7 @@ void main() {
     await flush(tester);
   });
 
-  testWidgets('polls every 30 s, refreshes on the debounced signal and on resume, and stops without consumers', (
-    tester,
-  ) async {
+  testWidgets('polls every 30 s, refreshes on the debounced signal and on resume, and stops without consumers', (tester) async {
     final c = container();
     final sub = c.listen(gitStatusMapProvider(gitStatusRequest(['/a'], true)), (_, _) {});
     await flush(tester);

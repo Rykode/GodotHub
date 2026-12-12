@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'tr_fallback.dart';
+
 /// What the asset preview needs to know about a file, read from its header bytes (no decoding, no dependency).
 
 enum AssetKind { image, svg, audio, model, other }
@@ -209,7 +211,7 @@ AudioInfo? readAudioInfo(Uint8List b) {
 /// `m:ss` or `h:mm:ss`; below 10 seconds the seconds with two decimals, so a short sound effect does not read as `0:00`.
 String formatDuration(Duration d) {
   final totalMs = d.inMilliseconds;
-  if (totalMs < 10000) return '${(totalMs / 1000).toStringAsFixed(2)} s';
+  if (totalMs < 9995) return '${(totalMs / 1000).toStringAsFixed(2)} ${trOr('dashboard:unit_s', 's')}';
   final s = d.inSeconds;
   final h = s ~/ 3600;
   final m = (s % 3600) ~/ 60;

@@ -189,6 +189,7 @@ class TaskTrayNotifier extends Notifier<List<TrayTask>> {
   }
 
   void registerTask(TrayTask task) {
+    _clearTimer(task.id);
     final exists = state.any((existing) => existing.id == task.id);
     state = exists ? [for (final existing in state) existing.id == task.id ? task : existing] : [...state, task];
   }

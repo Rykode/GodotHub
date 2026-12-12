@@ -89,21 +89,60 @@ pub enum DeviceFlowPoll {
     Error { message: String },
 }
 
-fn auth_file(app: &AppHandle) -> PathBuf {
-    let base = app.path().app_data_dir().expect("no app data dir");
-    let _ = std::fs::create_dir_all(&base);
-    base.join("git_auth.json")
-}
-
-pub fn credentials_store_file(app: &AppHandle) -> PathBuf {
-    app.path()
+fn auth_file(app: &AppHandle) -> Result<PathBuf, String> {
+    let base = app
+        .path()
         .app_data_dir()
-        .expect("no app data dir")
-        .join("git-credentials")
+        .map_err(|_| "No app data folder is available".to_string())?;
+    let _ = std::fs::create_dir_all(&base);
+    Ok(base.join("git_auth.json"))
 }
 
+pub fn credentials_store_file(app: &AppHandle) -> Result<PathBuf, String> {
+    let base = app
+        .path()
+        .app_data_dir()
+        .map_err(|_| "No app data folder is available".to_string())?;
+    let _ = std::fs::create_dir_all(&base);
+    Ok(base.join("git-credentials"))
+}
+
+/// Read for display and token lookups. Falls back to the backup and never fails.
 fn read_auth(app: &AppHandle) -> GitAuthFile {
-    persist::read_json(&auth_file(app))
+    auth_file(app)
+        .map(|p| persist::read_json_with_backup(&p))
+        .unwrap_or_default()
+}
+
+/// Read for a read-modify-write. A file that exists but cannot be read or parsed (and has no
+/// usable backup) is an error, so a save can never wipe the other accounts.
+fn read_auth_strict(app: &AppHandle) -> Result<GitAuthFile, String> {
+    let path = auth_file(app)?;
+    let backup = persist::backup_path(&path);
+    // Nothing usable in the file or its backup: keep the bytes aside and start with no accounts, so
+    // signing in again works instead of failing for good.
+    let from_backup = || -> Result<GitAuthFile, String> {
+        let parsed = persist::read_string_strict(&backup)
+            .map_err(|e| e.to_string())?
+            .and_then(|raw| serde_json::from_str::<GitAuthFile>(&raw).ok());
+        match parsed {
+            Some(auth) => Ok(auth),
+            None => {
+                persist::quarantine_if_unparseable(&path);
+                Ok(GitAuthFile::default())
+            }
+        }
+    };
+    match persist::read_string_strict(&path).map_err(|e| e.to_string())? {
+        None => match persist::read_string_strict(&backup).map_err(|e| e.to_string())? {
+            None => Ok(GitAuthFile::default()),
+            Some(raw) => Ok(serde_json::from_str(&raw).unwrap_or_default()),
+        },
+        Some(raw) => match serde_json::from_str::<GitAuthFile>(&raw) {
+            Ok(auth) => Ok(auth),
+            Err(_) => from_backup(),
+        },
+    }
 }
 
 fn encode_userinfo(s: &str) -> String {
@@ -119,15 +158,18 @@ fn encode_userinfo(s: &str) -> String {
     out
 }
 
+/// Host (and port) of a URL or a bare host: no scheme, userinfo, path, query or fragment.
 fn host_from_base_url(base_url: &str) -> String {
-    let trimmed = base_url.trim().trim_end_matches('/');
-    let without_scheme = trimmed
-        .trim_start_matches("https://")
-        .trim_start_matches("http://");
-    match without_scheme.find('/') {
-        Some(i) => without_scheme[..i].to_string(),
-        None => without_scheme.to_string(),
-    }
+    let trimmed = base_url.trim();
+    let without_scheme = match trimmed.find("://") {
+        Some(i) => &trimmed[i + 3..],
+        None => trimmed,
+    };
+    let authority = without_scheme
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or("");
+    authority.rsplit_once('@').map(|(_, h)| h).unwrap_or(authority).to_string()
 }
 
 fn rewrite_credentials_store(app: &AppHandle, auth: &GitAuthFile) -> Result<(), String> {
@@ -159,12 +201,14 @@ fn rewrite_credentials_store(app: &AppHandle, auth: &GitAuthFile) -> Result<(), 
             p.host
         ));
     }
-    persist::write_private_bytes(&credentials_store_file(app), lines.join("\n").as_bytes())
+    persist::write_private_bytes(&credentials_store_file(app)?, lines.join("\n").as_bytes())
         .map_err(|e| format!("Could not save git credentials: {e}"))
 }
 
+/// The token file goes first: GitLab rotates refresh tokens, so a rotated one must reach disk even
+/// if the credential store write then fails (the next save rewrites the store from the file).
 fn write_auth(app: &AppHandle, auth: &GitAuthFile) -> Result<(), String> {
-    persist::write_json_private(&auth_file(app), auth).map_err(|e| e.to_string())?;
+    persist::write_json_with_backup_private(&auth_file(app)?, auth).map_err(|e| e.to_string())?;
     rewrite_credentials_store(app, auth)
 }
 
@@ -178,7 +222,7 @@ fn update_auth<R>(
     change: impl FnOnce(&mut GitAuthFile) -> Result<R, String>,
 ) -> Result<R, String> {
     let _guard = AUTH_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let mut auth = read_auth(app);
+    let mut auth = read_auth_strict(app)?;
     let out = change(&mut auth)?;
     write_auth(app, &auth)?;
     Ok(out)
@@ -343,6 +387,29 @@ pub async fn start_device_flow(
     })
 }
 
+/// Per device code: how many `slow_down` answers were seen and when polling may resume. The
+/// Dart side polls on a fixed interval, so the extra wait is applied here by skipping polls.
+static SLOW_DOWN: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, (u32, std::time::Instant)>>> =
+    std::sync::LazyLock::new(Default::default);
+
+fn note_slow_down(device_code: &str) {
+    let mut map = SLOW_DOWN.lock().unwrap_or_else(|e| e.into_inner());
+    let entry = map
+        .entry(device_code.to_string())
+        .or_insert((0, std::time::Instant::now()));
+    entry.0 += 1;
+    entry.1 = std::time::Instant::now() + std::time::Duration::from_secs(5 * entry.0 as u64);
+}
+
+fn poll_throttled(device_code: &str) -> bool {
+    let map = SLOW_DOWN.lock().unwrap_or_else(|e| e.into_inner());
+    map.get(device_code).is_some_and(|(_, until)| std::time::Instant::now() < *until)
+}
+
+fn forget_slow_down(device_code: &str) {
+    SLOW_DOWN.lock().unwrap_or_else(|e| e.into_inner()).remove(device_code);
+}
+
 pub async fn poll_device_flow(
     app: AppHandle,
     provider: String,
@@ -399,6 +466,9 @@ pub async fn poll_device_flow(
             _ => return Err(format!("Unknown provider: {}", provider)),
         };
 
+    if poll_throttled(&device_code) {
+        return Ok(DeviceFlowPoll::Pending);
+    }
     let client = crate::http::client()?;
 
     let body = url::form_urlencoded::Serializer::new(String::new())
@@ -419,7 +489,11 @@ pub async fn poll_device_flow(
 
     if let Some(err) = json["error"].as_str() {
         return Ok(match err {
-            "authorization_pending" | "slow_down" => DeviceFlowPoll::Pending,
+            "authorization_pending" => DeviceFlowPoll::Pending,
+            "slow_down" => {
+                note_slow_down(&device_code);
+                DeviceFlowPoll::Pending
+            }
             "access_denied" => DeviceFlowPoll::Error {
                 message: "You denied the authorization request.".into(),
             },
@@ -435,17 +509,23 @@ pub async fn poll_device_flow(
     let grant = parse_token_grant(&json, now_secs())?;
     let access_token = grant.access_token.clone();
 
-    let user = client
+    forget_slow_down(&device_code);
+    // The one-time code is spent at this point, so a network failure here still saves the login.
+    let username = match client
         .get(&user_url)
         .header("Authorization", format!("Bearer {}", access_token))
         .send()
         .await
-        .map_err(|e| e.to_string())?;
-    let user_json: serde_json::Value = user.json().await.map_err(|e| e.to_string())?;
-    let username = user_json[username_field]
-        .as_str()
-        .unwrap_or("user")
-        .to_string();
+    {
+        Ok(user) if user.status().is_success() => user
+            .json::<serde_json::Value>()
+            .await
+            .ok()
+            .and_then(|j| j[username_field].as_str().map(str::to_string))
+            .unwrap_or_else(|| "user".to_string()),
+        Ok(user) => return Err(format!("Could not read the account after signing in (HTTP {}).", user.status())),
+        Err(_) => "user".to_string(),
+    };
 
     update_auth(&app, |auth| {
     match provider.as_str() {
@@ -520,13 +600,7 @@ pub fn save_git_pat(
     username: String,
     token: String,
 ) -> Result<(), String> {
-    let host = host
-        .trim()
-        .to_lowercase()
-        .trim_start_matches("https://")
-        .trim_start_matches("http://")
-        .trim_end_matches('/')
-        .to_string();
+    let host = host_from_base_url(&host).to_lowercase();
     if host.is_empty() {
         return Err("Host can't be empty".into());
     }
@@ -554,8 +628,8 @@ pub fn save_git_pat(
 
 pub fn remove_git_pat(app: AppHandle, host: String) -> Result<(), String> {
     update_auth(&app, |auth| {
-        auth.pats
-            .retain(|p| !p.host.eq_ignore_ascii_case(host.trim()));
+        let host = host_from_base_url(&host);
+        auth.pats.retain(|p| !p.host.eq_ignore_ascii_case(&host));
         Ok(())
     })
 }
@@ -712,7 +786,7 @@ enum Commit {
 /// login is still the one the refresh started from.
 fn commit_gitlab(app: &AppHandle, started_from: &GitAccount, new: Option<GitAccount>) -> Result<Commit, String> {
     let _guard = AUTH_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let mut auth = read_auth(app);
+    let mut auth = read_auth_strict(app)?;
     match &auth.gitlab {
         Some(cur) if same_login(cur, started_from) => {}
         other => return Ok(Commit::Superseded(other.clone())),
@@ -727,7 +801,7 @@ fn commit_gitlab(app: &AppHandle, started_from: &GitAccount, new: Option<GitAcco
 }
 
 fn auth_key(app: &AppHandle) -> String {
-    auth_file(app).to_string_lossy().into_owned()
+    auth_file(app).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
 /// Returns the GitLab token and base URL, refreshing the token first when it
@@ -1016,6 +1090,24 @@ pub async fn create_remote_repo(
         return Err("Repository name is empty after cleaning".into());
     }
 
+    // Check there is something to push before creating the remote, or a failed push leaves an empty repo behind.
+    {
+        let check_path = path.clone();
+        tokio::task::spawn_blocking(move || {
+            let has_commit = crate::git_helpers::git_cmd(&check_path, ["rev-parse", "--verify", "HEAD"]).is_ok();
+            let branch = crate::git_helpers::git_cmd(&check_path, ["symbolic-ref", "--short", "HEAD"]);
+            if !has_commit {
+                return Err("Make a first commit before publishing this project.".to_string());
+            }
+            if branch.is_err() {
+                return Err("Switch to a branch before publishing; HEAD is detached.".to_string());
+            }
+            Ok(())
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+    }
+
     let client = crate::http::client()?;
 
     let (repo_url, token, api_base) = match provider.as_str() {
@@ -1145,7 +1237,7 @@ pub(crate) fn resolve_remote_repo(path: &str, local_branch: Option<&str>) -> Opt
         Some(b) => b.to_string(),
         None => git(&["rev-parse", "--abbrev-ref", "HEAD"]).filter(|b| b != "HEAD")?,
     };
-    let remote = git(&["config", &format!("branch.{branch}.remote")]).or_else(|| {
+    let remote = git(&["config", &format!("branch.{branch}.remote")]).filter(|r| r != ".").or_else(|| {
         let remotes = git(&["remote"])?;
         let names: Vec<&str> = remotes.lines().map(str::trim).collect();
         names
@@ -1211,8 +1303,12 @@ async fn get_json(
         req = req.header("Authorization", format!("Bearer {t}"));
     }
     let resp = req.send().await.map_err(|e| e.to_string())?;
-    if !resp.status().is_success() {
+    let status = resp.status();
+    if status == reqwest::StatusCode::NOT_FOUND {
         return Ok(None);
+    }
+    if !status.is_success() {
+        return Err(format!("The git host answered {status}"));
     }
     resp.json().await.map(Some).map_err(|e| e.to_string())
 }
@@ -1384,6 +1480,35 @@ mod tests {
 
     static DIR_COUNTER: AtomicUsize = AtomicUsize::new(0);
 
+    #[test]
+    fn host_parsing_drops_scheme_path_and_userinfo() {
+        assert_eq!(host_from_base_url("HTTPS://Git.Example.com/some/path?x=1"), "Git.Example.com");
+        assert_eq!(host_from_base_url("git.example.com:8443/"), "git.example.com:8443");
+        assert_eq!(host_from_base_url("https://me:tok@host.dev/x"), "host.dev");
+    }
+
+    #[test]
+    fn saving_over_an_unreadable_auth_file_keeps_the_bytes_aside() {
+        let app = test_app();
+        let path = auth_file(&app).unwrap();
+        std::fs::write(&path, "{ not json").unwrap();
+        save_git_pat(app.clone(), "h.dev".into(), "u".into(), "t".into()).unwrap();
+        let kept = std::fs::read_to_string(path.with_file_name(format!("{}.corrupt", path.file_name().unwrap().to_string_lossy()))).unwrap();
+        assert_eq!(kept, "{ not json");
+        assert_eq!(read_auth(&app).pats.len(), 1);
+    }
+
+    #[test]
+    fn saving_falls_back_to_the_backup_when_the_file_is_damaged() {
+        let app = test_app();
+        save_git_pat(app.clone(), "a.dev".into(), "u".into(), "t".into()).unwrap();
+        save_git_pat(app.clone(), "b.dev".into(), "u".into(), "t".into()).unwrap();
+        std::fs::write(auth_file(&app).unwrap(), "{ broken").unwrap();
+        save_git_pat(app.clone(), "c.dev".into(), "u".into(), "t".into()).unwrap();
+        let hosts: Vec<String> = read_auth(&app).pats.into_iter().map(|p| p.host).collect();
+        assert!(hosts.contains(&"a.dev".to_string()));
+    }
+
     fn test_app() -> AppHandle {
         let root = std::env::temp_dir().join(format!(
             "godothub-git-auth-test-{}-{}",
@@ -1421,7 +1546,7 @@ mod tests {
     fn old_git_auth_json_without_refresh_fields_still_loads() {
         let app = test_app();
         let old = r#"{"gitlab":{"username":"u","access_token":"tok","base_url":"https://git.example.com"},"pats":[]}"#;
-        std::fs::write(auth_file(&app), old).unwrap();
+        std::fs::write(auth_file(&app).unwrap(), old).unwrap();
         let acc = read_auth(&app).gitlab.expect("account loads");
         assert_eq!(acc.access_token, "tok");
         assert!(acc.refresh_token.is_none() && acc.expires_at.is_none() && acc.client_id.is_none());
@@ -1485,7 +1610,7 @@ mod tests {
         assert_eq!(saved.access_token, "new-access");
         assert_eq!(saved.refresh_token.as_deref(), Some("r2"));
         assert_eq!(saved.expires_at, Some(NOW + 7200));
-        let creds = std::fs::read_to_string(credentials_store_file(&app)).unwrap();
+        let creds = std::fs::read_to_string(credentials_store_file(&app).unwrap()).unwrap();
         assert!(creds.contains("new-access") && !creds.contains("old-access"));
     }
 
@@ -1518,7 +1643,7 @@ mod tests {
         assert!(got.is_none());
         assert!(read_auth(&app).gitlab.is_none());
         assert!(get_git_auth_state(app.clone()).gitlab.is_none());
-        let creds = std::fs::read_to_string(credentials_store_file(&app)).unwrap();
+        let creds = std::fs::read_to_string(credentials_store_file(&app).unwrap()).unwrap();
         assert!(!creds.contains("old-access"));
     }
 
@@ -1559,7 +1684,7 @@ mod tests {
         );
         assert!(got.unwrap().is_none());
         assert!(read_auth(&app).gitlab.is_none());
-        let creds = std::fs::read_to_string(credentials_store_file(&app)).unwrap();
+        let creds = std::fs::read_to_string(credentials_store_file(&app).unwrap()).unwrap();
         assert!(!creds.contains("new-access") && !creds.contains("old-access"));
     }
 
@@ -1675,7 +1800,7 @@ mod tests {
         let app = test_app();
         store(&app, gitlab_account(Some(NOW + 30), Some("r1")));
         // A directory where the credential store file goes makes the second half of the save fail.
-        let creds = credentials_store_file(&app);
+        let creds = credentials_store_file(&app).unwrap();
         let _ = std::fs::remove_file(&creds);
         std::fs::create_dir_all(&creds).unwrap();
         let got = gitlab_info_with(&app, NOW, |_| async { Ok(grant("new-access", "r2")) }).await;

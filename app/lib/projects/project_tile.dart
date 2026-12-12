@@ -86,14 +86,27 @@ class _ProjectTileState extends ConsumerState<ProjectTile> {
   bool get _reveal => _hovered || _focusWithin;
 
   bool _primaryDown = false;
+  Offset? _downAt;
+  bool _moved = false;
 
-  void _onPointerDown(PointerDownEvent event) => _primaryDown = event.buttons == kPrimaryButton;
+  void _onPointerDown(PointerDownEvent event) {
+    _primaryDown = event.buttons == kPrimaryButton;
+    _downAt = event.position;
+    _moved = false;
+  }
+
+  // Letting go after a drag (reordering) is not a click, so it cannot count towards a double click either.
+  void _onPointerMove(PointerMoveEvent event) {
+    final down = _downAt;
+    if (down != null && (event.position - down).distance > kTouchSlop) _moved = true;
+  }
 
   void _onPointerUp(PointerUpEvent event) {
     if (!mounted) return;
     if (widget.preview) return;
-    final primary = _primaryDown;
+    final primary = _primaryDown && !_moved;
     _primaryDown = false;
+    _downAt = null;
     if (!primary) {
       _lastUp = null;
       return;
@@ -633,7 +646,13 @@ class _ProjectTileState extends ConsumerState<ProjectTile> {
         canRequestFocus: false,
         skipTraversal: true,
         onFocusChange: (value) => setState(() => _focusWithin = value),
-        child: Listener(onPointerDown: _onPointerDown, onPointerUp: _onPointerUp, child: tile),
+        child: Listener(
+          onPointerDown: _onPointerDown,
+          onPointerMove: _onPointerMove,
+          onPointerUp: _onPointerUp,
+          onPointerCancel: (_) => _primaryDown = false,
+          child: tile,
+        ),
       ),
     );
   }

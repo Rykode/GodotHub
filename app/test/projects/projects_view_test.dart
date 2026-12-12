@@ -571,4 +571,16 @@ void main() {
     await settle(tester);
     expect(find.byType(LaunchArgsModal), findsOneWidget);
   });
+  testWidgets('dropping a dragged card does not open its todo panel', (tester) async {
+    backend([project('a', 'Alpha'), project('b', 'Beta')]);
+    rust
+      ..on('crateApiProjectTodosListOpenTodos', () async => <OpenTodo>[])
+      ..on('crateApiProjectTodosListProjectTodos', ({required String projectId}) async => <ProjectTodo>[]);
+    await pumpView(tester, copySettings(viewSettings(), projectTodosEnabled: true));
+    await dragCard(tester, 'a', tester.getCenter(card('b')) + const Offset(0, 40));
+    expect(find.byType(ProjectTodoPanel), findsNothing);
+    await tester.tapAt(tester.getCenter(card('a')));
+    await settle(tester);
+    expect(find.byType(ProjectTodoPanel), findsOneWidget);
+  });
 }

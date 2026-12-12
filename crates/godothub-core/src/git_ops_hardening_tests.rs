@@ -43,7 +43,8 @@ fn conflicted_nested(name: &str) -> PathBuf {
     commit(&dir, "game/a.txt", "side\n");
     sh(&dir, &["checkout", "-q", &main]);
     commit(&dir, "game/a.txt", "main\n");
-    let _ = git_helpers::git_raw(p(&dir), ["merge", "side"]);
+    let identity = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"];
+    let _ = git_helpers::git_raw(p(&dir), identity.iter().copied().chain(["merge", "side"]));
     dir
 }
 

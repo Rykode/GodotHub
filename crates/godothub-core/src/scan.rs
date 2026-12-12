@@ -587,8 +587,10 @@ mod custom_build_tests {
 
     #[test]
     fn mono_comes_from_the_name_not_the_path() {
-        assert!(!is_mono_build(Path::new(r"C:\Users\monolith\godot\Godot_v4.4-stable_win64.exe")));
-        assert!(is_mono_build(Path::new(r"C:\g\Godot_v4.4-stable_mono_win64.exe")));
+        let plain: PathBuf = ["C:", "Users", "monolith", "godot", "Godot_v4.4-stable_win64.exe"].iter().collect();
+        let mono: PathBuf = ["C:", "g", "Godot_v4.4-stable_mono_win64.exe"].iter().collect();
+        assert!(!is_mono_build(&plain));
+        assert!(is_mono_build(&mono));
         assert!(is_mono_build(Path::new("/opt/godot_mono/Godot")));
     }
 

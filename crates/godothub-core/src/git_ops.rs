@@ -1235,6 +1235,10 @@ fn safe_relative_path(path: &str) -> bool {
     if path.is_empty() || path.contains('\0') || bytes[0] == b'/' || bytes[0] == b'\\' {
         return false;
     }
+    // A drive letter is never a path inside the work tree, on any platform.
+    if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+        return false;
+    }
     // NTFS reads `name:stream` and `.git::$INDEX_ALLOCATION` as other names for a file or folder, and 8.3 short
     // names (`GIT~1`) as aliases, so on Windows a colon or a `~digit` is refused. Linux allows both.
     let windows = cfg!(windows);
